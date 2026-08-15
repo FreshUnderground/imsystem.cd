@@ -1,0 +1,20 @@
+# Dependencies / secrets
+.env
+config/local.php
+*.log
+
+# Runtime
+storage/*.log
+storage/logs/*
+storage/rate_limit/*.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Uploads runtime (garder le dossier)
+uploads/site_vitrine/*
+!uploads/site_vitrine/.gitkeep

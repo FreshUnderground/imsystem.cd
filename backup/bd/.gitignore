@@ -1,0 +1,4 @@
+# Backups schéma sync — ne pas committer
+*
+!.htaccess
+!.gitignore

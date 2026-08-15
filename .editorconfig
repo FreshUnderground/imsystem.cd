@@ -1,0 +1,9 @@
+# IM-SYSTEM site — toujours UTF-8 (pas UTF-16)
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+
+[*.{php,css,js,html,sql}]
+charset = utf-8

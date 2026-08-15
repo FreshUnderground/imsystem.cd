@@ -1,0 +1,37 @@
+RewriteEngine On
+DirectoryIndex index.php index.html
+
+# Ne pas réécrire admin / api / fichiers techniques
+RewriteRule ^(admin|api|vendor|storage|backup|database|tools|config|assets|css|js|uploads)/ - [L]
+
+# /index.php → / (URL propre)
+RewriteCond %{THE_REQUEST} \s/+index\.php([\s?]|$) [NC]
+RewriteRule ^index\.php$ / [R=301,L,QSA]
+
+# /page.php → /page (pages publiques racine)
+# Exception : article.php reste en .php (sur certains hébergeurs /article tombe sur l’accueil)
+RewriteCond %{THE_REQUEST} \s/+([a-z0-9_-]+)\.php([\s?]|$) [NC]
+RewriteCond %{REQUEST_URI} !^/(admin|api)/ [NC]
+RewriteCond %{REQUEST_URI} !^/article\.php [NC]
+RewriteRule ^([a-z0-9_-]+)\.php$ /$1 [R=301,L,QSA]
+
+# /page → page.php en interne
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{DOCUMENT_ROOT}/$1.php -f
+RewriteRule ^([a-z0-9_-]+)/?$ $1.php [L,QSA]
+
+# Headers de securite
+<IfModule mod_headers.c>
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+  Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data: https: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'"
+</IfModule>
+
+# Bloquer scripts de maintenance en production via env n'est pas possible en htaccess seul ;
+# le verrouillage PHP (APP_ENV) s'applique. Refuser l'acces direct aux fichiers sensibles :
+<FilesMatch "^\.env">
+  Require all denied
+</FilesMatch>
