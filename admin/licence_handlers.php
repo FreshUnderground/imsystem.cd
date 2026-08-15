@@ -20,6 +20,10 @@ function adminHandleLicenceAction(PDO $db, string $action): ?string
         $notes = trim((string)($_POST['notes'] ?? ''));
         $moduleIds = array_map('intval', (array)($_POST['modules'] ?? []));
         $doProvision = isset($_POST['provision_db']) && (string)$_POST['provision_db'] === '1';
+        $erpApiUrl = siteLicenceResolveErpApiUrl(
+            (string)($_POST['erp_api_url'] ?? siteLicenceDefaultErpApiUrl()),
+            true
+        );
 
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $activation)) {
             $activation = date('Y-m-d');
@@ -49,8 +53,8 @@ function adminHandleLicenceAction(PDO $db, string $action): ?string
             if ($chk->fetchColumn()) {
                 throw new RuntimeException('Cette clé de licence existe déjà.');
             }
-            $db->prepare('UPDATE tlicence SET licence_key=?, subdomain=?, database_name=?, client_name=?, date_activation=?, date_expiration=?, pc_limit=?, status=?, notes=? WHERE id=?')
-                ->execute([$key, $subdomain, $database, $client, $activation, $expiration, $pcLimit, $status, $notes !== '' ? $notes : null, $id]);
+            $db->prepare('UPDATE tlicence SET licence_key=?, subdomain=?, database_name=?, client_name=?, date_activation=?, date_expiration=?, pc_limit=?, status=?, notes=?, erp_api_url=? WHERE id=?')
+                ->execute([$key, $subdomain, $database, $client, $activation, $expiration, $pcLimit, $status, $notes !== '' ? $notes : null, $erpApiUrl, $id]);
             $licenceId = $id;
         } else {
             $chk = $db->prepare('SELECT id FROM tlicence WHERE licence_key = ?');
@@ -58,8 +62,8 @@ function adminHandleLicenceAction(PDO $db, string $action): ?string
             if ($chk->fetchColumn()) {
                 throw new RuntimeException('Cette clé de licence existe déjà.');
             }
-            $db->prepare('INSERT INTO tlicence (licence_key, subdomain, database_name, client_name, date_activation, date_expiration, pc_limit, status, notes, provision_status) VALUES (?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$key, $subdomain, $database, $client, $activation, $expiration, $pcLimit, $status, $notes !== '' ? $notes : null, 'pending']);
+            $db->prepare('INSERT INTO tlicence (licence_key, subdomain, database_name, client_name, date_activation, date_expiration, pc_limit, status, notes, provision_status, erp_api_url) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$key, $subdomain, $database, $client, $activation, $expiration, $pcLimit, $status, $notes !== '' ? $notes : null, 'pending', $erpApiUrl]);
             $licenceId = (int)$db->lastInsertId();
         }
 

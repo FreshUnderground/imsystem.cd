@@ -104,6 +104,7 @@ function admCmsNavClass(string $t, string $tab, array $cmsTabs): string {
         <?php endif; ?>
         <?php if (adminCan('finance_caisse') || adminCan('finance')): ?>
         <a href="?tab=finance_caisse" class="<?= in_array($tab, ['finance_caisse','finance_receipt'], true) ? 'active' : '' ?>"><span class="ico">$</span> Caisse</a>
+        <a href="?tab=finance_dossiers" class="<?= admNavClass('finance_dossiers', $tab) ?>"><span class="ico">&#128193;</span> Dossiers</a>
         <?php endif; ?>
         <?php if (adminCan('finance_plan') || adminCan('finance') || adminFinanceCanSeePlan()): ?>
         <a href="?tab=finance_plan" class="<?= admNavClass('finance_plan', $tab) ?>"><span class="ico">&#9745;</span> Planification
@@ -365,6 +366,7 @@ function admCmsNavClass(string $t, string $tab, array $cmsTabs): string {
             <?php endif; ?>
             <?php if (adminCan('finance_caisse') || adminCan('finance')): ?>
             <a href="?tab=finance_caisse"><span class="q-ico">$</span><strong>Caisse bureau</strong><span>Entrées / sorties + reçus</span></a>
+            <a href="?tab=finance_dossiers"><span class="q-ico">&#128193;</span><strong>Dossiers / installations</strong><span>Encaissé, achats, solde chantier</span></a>
             <?php endif; ?>
             <?php if (adminCan('finance_plan') || adminCan('finance') || adminFinanceCanSeePlan()): ?>
             <a href="?tab=finance_plan"><span class="q-ico">&#9745;</span><strong>Planification</strong><span><?= $adminOpenTasks ? ((int)$adminOpenTasks . ' à faire') : 'Semaine &amp; réalisations' ?></span></a>
@@ -668,6 +670,21 @@ function admCmsNavClass(string $t, string $tab, array $cmsTabs): string {
                         <label class="admin-check"><input type="checkbox" name="create_licence" value="1" checked /> Créer licence ERP</label>
                         <label class="admin-check"><input type="checkbox" name="provision_db" value="1" /> Provisionner BD</label>
                         <div class="admin-field" style="margin:6px 0"><label>Nom BD</label><input name="database_name" placeholder="auto" /></div>
+                        <div class="admin-field" style="margin:6px 0">
+                          <label>Serveur API</label>
+                          <?php
+                            require_once __DIR__ . '/../config/licence.php';
+                            $erpPresetsLead = siteLicenceErpApiUrlPresets();
+                            $erpDefaultLead = siteLicenceDefaultErpApiUrl();
+                            foreach ($erpPresetsLead as $erpUrl => $erpLabel):
+                          ?>
+                          <label class="admin-check">
+                            <input type="radio" name="erp_api_url" value="<?= siteEscape($erpUrl) ?>"
+                              <?= $erpDefaultLead === $erpUrl ? 'checked' : '' ?> />
+                            <?= siteEscape($erpLabel) ?>
+                          </label>
+                          <?php endforeach; ?>
+                        </div>
                         <button type="submit" class="btn btn-primary btn-sm">Convertir</button>
                       </form>
                     </details>

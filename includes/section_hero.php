@@ -12,7 +12,7 @@ if (empty($heroSlides)) {
             'version' => '',
             'image' => 'assets/images/screenshots/02_dashboard.png',
             'cta_label' => 'Demander une démo',
-            'cta_url' => '/demo',
+            'cta_url' => siteDemoAppUrl(),
             'body' => '',
             '_brand' => true,
         ]];
@@ -38,9 +38,9 @@ $slideCount = count($heroSlides);
         $ctaLabel = (string)($slide['cta_label'] ?? '');
         $ctaUrl = siteSafeHref((string)($slide['cta_url'] ?? ''));
         if ($isBrand) {
-            if ($ctaLabel === '' || $ctaUrl === '') {
+            if ($ctaLabel === '' || $ctaUrl === '' || $ctaUrl === '/demo') {
                 $ctaLabel = 'Demander une démo';
-                $ctaUrl = '/demo';
+                $ctaUrl = siteDemoAppUrl();
             }
         } else {
             // Articles : « Lire… » ouvre toujours la page dédiée (pas une ancre / URL cassée)
@@ -55,7 +55,7 @@ $slideCount = count($heroSlides);
             }
         }
         $imageHref = $isBrand
-            ? '/demo'
+            ? siteDemoAppUrl()
             : ($updateId > 0 ? $articleHref : ($ctaUrl !== '' ? $ctaUrl : siteNavHref('nouveautes')));
         $dateLabel = (string)($slide['date_label'] ?? '');
         $version = (string)($slide['version'] ?? '');
@@ -104,11 +104,11 @@ $slideCount = count($heroSlides);
             <?php endif; ?>
             <div class="hero-cta">
               <?php if ($isBrand): ?>
-              <a href="<?= siteEscape($ctaUrl !== '' ? $ctaUrl : '/demo') ?>" class="btn btn-primary" data-cta="hero_slide_<?= (int)$i ?>"><?= siteEscape($ctaLabel) ?></a>
+              <a href="<?= siteEscape($ctaUrl !== '' ? $ctaUrl : siteDemoAppUrl()) ?>" class="btn btn-primary" target="_blank" rel="noopener" data-cta="hero_slide_<?= (int)$i ?>"><?= siteEscape($ctaLabel) ?></a>
               <a href="<?= siteEscape(siteDemoAppUrl()) ?>" class="btn btn-ghost" target="_blank" rel="noopener" data-cta="demo_hero">Essayer l&#39;application</a>
               <?php else: ?>
               <a href="<?= siteEscape($ctaUrl !== '' ? $ctaUrl : $articleHref) ?>" class="btn btn-primary" data-cta="hero_slide_<?= (int)$i ?>"><?= siteEscape($ctaLabel !== '' ? $ctaLabel : 'Lire l\'article') ?></a>
-              <a href="/demo" class="btn btn-ghost" data-cta="demo_hero_slide">Demander une démo</a>
+              <a href="<?= siteEscape(siteDemoAppUrl()) ?>" class="btn btn-ghost" target="_blank" rel="noopener" data-cta="demo_hero_slide">Demander une démo</a>
               <?php endif; ?>
             </div>
           </div>

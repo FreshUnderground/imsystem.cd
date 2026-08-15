@@ -40,6 +40,8 @@ function adminRenderLicences(array $cms, int $editId = 0): void
     $apiBase = siteLicenceApiBaseUrl();
     $genKey = siteLicenceGenerateKey();
     $keyVal = $edit['licence_key'] ?? $genKey;
+    $erpPresets = siteLicenceErpApiUrlPresets();
+    $erpSelected = siteLicenceNormalizeErpApiUrl($edit['erp_api_url'] ?? '') ?: siteLicenceDefaultErpApiUrl();
 
     require_once __DIR__ . '/../config/licence_import.php';
     $importSrc = siteLicenceImportSourceUrl();
@@ -228,6 +230,7 @@ function adminRenderLicences(array $cms, int $editId = 0): void
                 <tr>
                   <th>Client</th>
                   <th>Clé</th>
+                  <th>Serveur API</th>
                   <th>Base</th>
                   <th>Expiration</th>
                   <th>PC</th>
@@ -244,6 +247,8 @@ function adminRenderLicences(array $cms, int $editId = 0): void
                     $psLabel = $ps === 'ok' ? 'BD OK' : ($ps === 'error' ? 'BD erreur' : 'BD attente');
                     $psClass = $ps === 'ok' ? 'ok' : ($ps === 'error' ? 'err' : 'off');
                     $daysLeft = max(0, (int)floor((strtotime((string)$l['date_expiration']) - time()) / 86400));
+                    $erpRaw = siteLicenceNormalizeErpApiUrl($l['erp_api_url'] ?? '');
+                    $erpHost = $erpRaw !== '' ? (parse_url($erpRaw, PHP_URL_HOST) ?: $erpRaw) : '—';
                 ?>
                 <tr class="<?= $edit && (int)$edit['id'] === (int)$l['id'] ? 'is-editing' : '' ?>">
                   <td>
@@ -256,6 +261,9 @@ function adminRenderLicences(array $cms, int $editId = 0): void
                     </div>
                   </td>
                   <td><code class="lic-key"><?= siteEscape($l['licence_key']) ?></code></td>
+                  <td>
+                    <span class="adm-badge info" title="<?= siteEscape($erpRaw) ?>"><?= siteEscape((string)$erpHost) ?></span>
+                  </td>
                   <td><code><?= siteEscape($l['database_name']) ?></code></td>
                   <td>
                     <div class="lic-exp">
@@ -349,6 +357,22 @@ function adminRenderLicences(array $cms, int $editId = 0): void
                   <label>Base de données *</label>
                   <input name="database_name" value="<?= siteEscape($edit['database_name'] ?? '') ?>" required placeholder="ecole_butembo → ims_…" maxlength="64"/>
                   <p class="admin-field-hint">Préfixe <code>ims_</code> ajouté si absent</p>
+                </div>
+                <div class="admin-field" style="grid-column: 1 / -1">
+                  <label>Serveur API (ERP) *</label>
+                  <div class="lic-api-presets">
+                    <?php foreach ($erpPresets as $url => $label): ?>
+                      <label class="admin-check lic-api-option">
+                        <input type="radio" name="erp_api_url" value="<?= siteEscape($url) ?>"
+                          <?= $erpSelected === $url ? 'checked' : '' ?> required />
+                        <span>
+                          <strong><?= siteEscape($label) ?></strong>
+                          <small class="admin-field-hint" style="display:block"><?= siteEscape($url) ?></small>
+                        </span>
+                      </label>
+                    <?php endforeach; ?>
+                  </div>
+                  <p class="admin-field-hint">Tous les appareils Flutter de cette licence utiliseront ce serveur.</p>
                 </div>
               </div>
             </div>

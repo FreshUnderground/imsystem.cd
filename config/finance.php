@@ -170,10 +170,106 @@ function financeEnsureTables(PDO $db): void
         INDEX idx_fin_ta_user (user_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+    $db->exec("CREATE TABLE IF NOT EXISTS t_fin_caisse_clotures (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        date_ops DATE NOT NULL,
+        entrees_usd DECIMAL(14,2) NOT NULL DEFAULT 0,
+        sorties_usd DECIMAL(14,2) NOT NULL DEFAULT 0,
+        solde_usd DECIMAL(14,2) NOT NULL DEFAULT 0,
+        entrees_cdf DECIMAL(14,2) NOT NULL DEFAULT 0,
+        sorties_cdf DECIMAL(14,2) NOT NULL DEFAULT 0,
+        solde_cdf DECIMAL(14,2) NOT NULL DEFAULT 0,
+        nb_mouvements INT NOT NULL DEFAULT 0,
+        fond_usd DECIMAL(14,2) NOT NULL DEFAULT 0,
+        fond_cdf DECIMAL(14,2) NOT NULL DEFAULT 0,
+        theorique_usd DECIMAL(14,2) NOT NULL DEFAULT 0,
+        theorique_cdf DECIMAL(14,2) NOT NULL DEFAULT 0,
+        comptage_usd DECIMAL(14,2) NOT NULL DEFAULT 0,
+        comptage_cdf DECIMAL(14,2) NOT NULL DEFAULT 0,
+        ecart_usd DECIMAL(14,2) NOT NULL DEFAULT 0,
+        ecart_cdf DECIMAL(14,2) NOT NULL DEFAULT 0,
+        notes TEXT NULL,
+        closed_by INT NULL DEFAULT NULL,
+        closed_at DATETIME NOT NULL,
+        reopened_by INT NULL DEFAULT NULL,
+        reopened_at DATETIME NULL DEFAULT NULL,
+        statut ENUM('cloture','rouvert') NOT NULL DEFAULT 'cloture',
+        UNIQUE KEY uq_fin_cloture_date (date_ops),
+        INDEX idx_fin_cloture_statut (statut),
+        INDEX idx_fin_cloture_closed (closed_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    financeMigrateCaisseClotures($db);
+    financeMigrateCaisseDossier($db);
     financeMigrateTaskAssignees($db);
     financeSeedActivities($db);
     financeEnsureCrmColumns($db);
     $done = true;
+}
+
+function financeMigrateCaisseDossier(PDO $db): void
+{
+    $db->exec("CREATE TABLE IF NOT EXISTS t_fin_dossiers (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        code VARCHAR(40) NOT NULL,
+        titre VARCHAR(190) NOT NULL,
+        client_name VARCHAR(190) NOT NULL DEFAULT '',
+        type_dossier VARCHAR(40) NOT NULL DEFAULT 'autre',
+        activity_id INT NULL DEFAULT NULL,
+        devise ENUM('USD','CDF') NOT NULL DEFAULT 'USD',
+        montant_devis DECIMAL(14,2) NULL DEFAULT NULL,
+        statut ENUM('ouvert','termine','annule') NOT NULL DEFAULT 'ouvert',
+        notes TEXT NULL,
+        created_by INT NULL DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_fin_dossier_code (code),
+        INDEX idx_fin_dossier_statut (statut),
+        INDEX idx_fin_dossier_type (type_dossier),
+        INDEX idx_fin_dossier_client (client_name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    try {
+        $col = $db->query("SHOW COLUMNS FROM t_fin_caisse LIKE 'dossier_id'")->fetch();
+        if (!$col) {
+            $db->exec('ALTER TABLE t_fin_caisse ADD COLUMN dossier_id INT NULL DEFAULT NULL AFTER collection_id');
+            $db->exec('ALTER TABLE t_fin_caisse ADD INDEX idx_fin_caisse_dossier (dossier_id)');
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    try {
+        $notesCol = $db->query("SHOW COLUMNS FROM t_fin_caisse LIKE 'notes'")->fetch();
+        if (!$notesCol) {
+            $db->exec('ALTER TABLE t_fin_caisse ADD COLUMN notes VARCHAR(500) NULL DEFAULT NULL AFTER libelle');
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+}
+
+function financeMigrateCaisseClotures(PDO $db): void
+{
+    $cols = [
+        'fond_usd' => "DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER nb_mouvements",
+        'fond_cdf' => "DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER fond_usd",
+        'theorique_usd' => "DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER fond_cdf",
+        'theorique_cdf' => "DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER theorique_usd",
+        'comptage_usd' => "DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER theorique_cdf",
+        'comptage_cdf' => "DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER comptage_usd",
+        'ecart_usd' => "DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER comptage_cdf",
+        'ecart_cdf' => "DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER ecart_usd",
+    ];
+    foreach ($cols as $name => $def) {
+        try {
+            $exists = $db->query("SHOW COLUMNS FROM t_fin_caisse_clotures LIKE " . $db->quote($name))->fetch();
+            if (!$exists) {
+                $db->exec("ALTER TABLE t_fin_caisse_clotures ADD COLUMN {$name} {$def}");
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
 }
 
 function financeMigrateTaskAssignees(PDO $db): void
@@ -331,6 +427,299 @@ function financeModeLabels(): array
     ];
 }
 
+/** Types de dossiers / installations / équipements. */
+function financeDossierTypeLabels(): array
+{
+    return [
+        'installation_cameras' => 'Installation caméras',
+        'equipements_imsystem' => 'Équipements IM-SYSTEM',
+        'reseau' => 'Réseau / câblage',
+        'logiciel' => 'Logiciel / licence',
+        'autre' => 'Autre projet',
+    ];
+}
+
+function financeDossierStatutLabels(): array
+{
+    return [
+        'ouvert' => 'Ouvert',
+        'termine' => 'Terminé',
+        'annule' => 'Annulé',
+    ];
+}
+
+function financeNextDossierCode(PDO $db): string
+{
+    $year = date('Y');
+    $prefix = 'DOS-' . $year . '-';
+    $stmt = $db->prepare("SELECT code FROM t_fin_dossiers WHERE code LIKE ? ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$prefix . '%']);
+    $last = $stmt->fetchColumn();
+    $n = 1;
+    if ($last && preg_match('/DOS-\d{4}-(\d+)$/', (string)$last, $m)) {
+        $n = (int)$m[1] + 1;
+    }
+    return $prefix . str_pad((string)$n, 4, '0', STR_PAD_LEFT);
+}
+
+/**
+ * @return array{id:int,code:string}
+ */
+function financeSaveDossier(PDO $db, array $data, ?int $userId = null): array
+{
+    financeEnsureTables($db);
+    $id = (int)($data['id'] ?? 0);
+    $titre = trim((string)($data['titre'] ?? ''));
+    if ($titre === '') {
+        throw new RuntimeException('Titre du dossier obligatoire.');
+    }
+    $client = trim((string)($data['client_name'] ?? ''));
+    $type = (string)($data['type_dossier'] ?? 'autre');
+    if (!isset(financeDossierTypeLabels()[$type])) {
+        $type = 'autre';
+    }
+    $activityId = (int)($data['activity_id'] ?? 0);
+    if ($activityId < 1) {
+        throw new RuntimeException('Chaque dossier doit être rattaché à une activité.');
+    }
+    $act = financeGetActivity($db, $activityId);
+    if (!$act || empty($act['is_active'])) {
+        throw new RuntimeException('Activité invalide ou inactive.');
+    }
+    $devise = (string)($data['devise'] ?? 'USD');
+    if (!in_array($devise, ['USD', 'CDF'], true)) {
+        $devise = 'USD';
+    }
+    $devis = isset($data['montant_devis']) && $data['montant_devis'] !== '' && $data['montant_devis'] !== null
+        ? (float)$data['montant_devis'] : null;
+    $statut = (string)($data['statut'] ?? 'ouvert');
+    if (!isset(financeDossierStatutLabels()[$statut])) {
+        $statut = 'ouvert';
+    }
+    $notes = trim((string)($data['notes'] ?? ''));
+
+    if ($id > 0) {
+        $db->prepare('UPDATE t_fin_dossiers SET titre=?, client_name=?, type_dossier=?, activity_id=?, devise=?, montant_devis=?, statut=?, notes=? WHERE id=?')
+            ->execute([
+                $titre, $client, $type, $activityId,
+                $devise, $devis, $statut,
+                $notes !== '' ? $notes : null,
+                $id,
+            ]);
+        $row = financeGetDossier($db, $id);
+        return ['id' => $id, 'code' => (string)($row['code'] ?? '')];
+    }
+
+    $code = financeNextDossierCode($db);
+    $db->prepare('INSERT INTO t_fin_dossiers (code, titre, client_name, type_dossier, activity_id, devise, montant_devis, statut, notes, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)')
+        ->execute([
+            $code, $titre, $client, $type, $activityId,
+            $devise, $devis, $statut,
+            $notes !== '' ? $notes : null,
+            $userId,
+        ]);
+    return ['id' => (int)$db->lastInsertId(), 'code' => $code];
+}
+
+function financeGetDossier(PDO $db, int $id): ?array
+{
+    financeEnsureTables($db);
+    $stmt = $db->prepare('SELECT d.*, a.name AS activity_name, u.name AS created_by_name
+        FROM t_fin_dossiers d
+        LEFT JOIN t_fin_activities a ON a.id=d.activity_id
+        LEFT JOIN t_admin_users u ON u.id=d.created_by
+        WHERE d.id=?');
+    $stmt->execute([$id]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
+}
+
+/**
+ * @return list<array>
+ */
+function financeListDossiers(PDO $db, ?string $statut = null, int $limit = 100, ?int $activityId = null, ?string $typeDossier = null, ?string $from = null, ?string $to = null): array
+{
+    financeEnsureTables($db);
+    $limit = max(1, min(300, $limit));
+    $sql = 'SELECT d.*, a.name AS activity_name, a.code AS activity_code
+        FROM t_fin_dossiers d
+        LEFT JOIN t_fin_activities a ON a.id=d.activity_id
+        WHERE 1=1';
+    $params = [];
+    if ($statut !== null && $statut !== '' && $statut !== 'tous') {
+        $sql .= ' AND d.statut=?';
+        $params[] = $statut;
+    }
+    if ($activityId && $activityId > 0) {
+        $sql .= ' AND d.activity_id=?';
+        $params[] = $activityId;
+    }
+    if ($typeDossier !== null && $typeDossier !== '' && $typeDossier !== 'tous') {
+        $sql .= ' AND d.type_dossier=?';
+        $params[] = $typeDossier;
+    }
+    // Période : dossiers créés dans la plage OU ayant un mouvement caisse dans la plage
+    if ($from && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) && $to && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+        $sql .= ' AND (
+            DATE(d.created_at) BETWEEN ? AND ?
+            OR EXISTS (
+                SELECT 1 FROM t_fin_caisse c
+                WHERE c.dossier_id=d.id AND c.statut=\'valide\' AND c.date_ops BETWEEN ? AND ?
+            )
+        )';
+        $params[] = $from;
+        $params[] = $to;
+        $params[] = $from;
+        $params[] = $to;
+    }
+    $sql .= ' ORDER BY FIELD(d.statut,\'ouvert\',\'termine\',\'annule\'), d.id DESC LIMIT ' . (int)$limit;
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as &$r) {
+        $tot = financeDossierTotals($db, (int)$r['id'], $from, $to);
+        $r['encaissed_usd'] = $tot['USD']['entrees'];
+        $r['achats_usd'] = $tot['USD']['sorties'];
+        $r['solde_usd'] = $tot['USD']['solde'];
+        $r['encaissed_cdf'] = $tot['CDF']['entrees'];
+        $r['achats_cdf'] = $tot['CDF']['sorties'];
+        $r['solde_cdf'] = $tot['CDF']['solde'];
+        $r['period_from'] = $from;
+        $r['period_to'] = $to;
+    }
+    unset($r);
+    return $rows;
+}
+
+/**
+ * Coûts agrégés par activité à partir des dossiers (pour anticiper les charges).
+ *
+ * @return list<array>
+ */
+function financeCostsByActivityFromDossiers(PDO $db, ?string $statut = null, ?int $activityId = null, ?string $typeDossier = null, ?string $from = null, ?string $to = null): array
+{
+    financeEnsureTables($db);
+    $dossiers = financeListDossiers($db, $statut, 300, $activityId, $typeDossier, $from, $to);
+    $byAct = [];
+    foreach ($dossiers as $d) {
+        $aid = (int)($d['activity_id'] ?? 0);
+        if ($aid < 1) {
+            $aid = 0;
+        }
+        if (!isset($byAct[$aid])) {
+            $byAct[$aid] = [
+                'activity' => [
+                    'id' => $aid,
+                    'name' => $aid > 0 ? (string)($d['activity_name'] ?? 'Activité #' . $aid) : 'Sans activité',
+                    'code' => (string)($d['activity_code'] ?? ''),
+                ],
+                'nb_dossiers' => 0,
+                'nb_ouverts' => 0,
+                'encaissed_usd' => 0.0,
+                'achats_usd' => 0.0,
+                'solde_usd' => 0.0,
+                'cout_moyen_usd' => 0.0,
+                'charge_ouverte_estimee_usd' => 0.0,
+                'dossiers' => [],
+            ];
+        }
+        $byAct[$aid]['nb_dossiers']++;
+        if (($d['statut'] ?? '') === 'ouvert') {
+            $byAct[$aid]['nb_ouverts']++;
+        }
+        $byAct[$aid]['encaissed_usd'] += (float)$d['encaissed_usd'];
+        $byAct[$aid]['achats_usd'] += (float)$d['achats_usd'];
+        $byAct[$aid]['solde_usd'] += (float)$d['solde_usd'];
+        $byAct[$aid]['dossiers'][] = $d;
+    }
+
+    $out = [];
+    foreach ($byAct as $row) {
+        $n = max(1, (int)$row['nb_dossiers']);
+        $row['cout_moyen_usd'] = round($row['achats_usd'] / $n, 2);
+        $row['charge_ouverte_estimee_usd'] = round((int)$row['nb_ouverts'] * $row['cout_moyen_usd'], 2);
+        $out[] = $row;
+    }
+    usort($out, static function ($a, $b) {
+        return $b['achats_usd'] <=> $a['achats_usd'];
+    });
+    return $out;
+}
+
+/**
+ * Totaux d'un dossier : encaissé (ENTREE), achats (SORTIE), solde.
+ * Période optionnelle sur date_ops.
+ *
+ * @return array{USD:array{entrees:float,sorties:float,solde:float},CDF:array{entrees:float,sorties:float,solde:float}}
+ */
+function financeDossierTotals(PDO $db, int $dossierId, ?string $from = null, ?string $to = null): array
+{
+    $out = [
+        'USD' => ['entrees' => 0.0, 'sorties' => 0.0, 'solde' => 0.0],
+        'CDF' => ['entrees' => 0.0, 'sorties' => 0.0, 'solde' => 0.0],
+    ];
+    if ($dossierId < 1) {
+        return $out;
+    }
+    $sql = "SELECT devise, sens, COALESCE(SUM(montant),0) AS s FROM t_fin_caisse
+        WHERE statut='valide' AND dossier_id=?";
+    $params = [$dossierId];
+    if ($from && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) && $to && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+        $sql .= ' AND date_ops BETWEEN ? AND ?';
+        $params[] = $from;
+        $params[] = $to;
+    }
+    $sql .= ' GROUP BY devise, sens';
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $d = $r['devise'] ?? 'USD';
+        if (!isset($out[$d])) {
+            continue;
+        }
+        if (($r['sens'] ?? '') === 'ENTREE') {
+            $out[$d]['entrees'] = (float)$r['s'];
+        } else {
+            $out[$d]['sorties'] = (float)$r['s'];
+        }
+    }
+    foreach ($out as $d => $v) {
+        $out[$d]['solde'] = $v['entrees'] - $v['sorties'];
+    }
+    return $out;
+}
+
+/**
+ * @return list<array>
+ */
+function financeListDossierMouvements(PDO $db, int $dossierId, ?string $from = null, ?string $to = null): array
+{
+    if ($dossierId < 1) {
+        return [];
+    }
+    $sql = "SELECT c.*, a.name AS activity_name, a.is_autre, a.kind AS activity_kind, u.name AS created_by_name
+        FROM t_fin_caisse c
+        LEFT JOIN t_fin_activities a ON a.id=c.activity_id
+        LEFT JOIN t_admin_users u ON u.id=c.created_by
+        WHERE c.dossier_id=?";
+    $params = [$dossierId];
+    if ($from && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) && $to && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+        $sql .= ' AND c.date_ops BETWEEN ? AND ?';
+        $params[] = $from;
+        $params[] = $to;
+    }
+    $sql .= ' ORDER BY c.date_ops DESC, c.id DESC';
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/** @return list<array> dossiers ouverts pour sélecteur caisse */
+function financeListDossiersOuverts(PDO $db): array
+{
+    return financeListDossiers($db, 'ouvert', 80);
+}
+
 /** @return list<array> */
 function financeListActivities(PDO $db, bool $activeOnly = true): array
 {
@@ -435,6 +824,9 @@ function financeCreateCaisseMovement(PDO $db, array $data): array
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOps)) {
         $dateOps = date('Y-m-d');
     }
+    if (financeIsDayClosed($db, $dateOps)) {
+        throw new RuntimeException('Cette journée est clôturée. Impossible d\'ajouter un mouvement.');
+    }
     $libelle = trim((string)($data['libelle'] ?? ''));
     if ($libelle === '') {
         $libelle = (string)($act['name'] ?? '');
@@ -443,17 +835,35 @@ function financeCreateCaisseMovement(PDO $db, array $data): array
     $taux = isset($data['taux_change']) && $data['taux_change'] !== '' && $data['taux_change'] !== null
         ? (float)$data['taux_change'] : null;
     $collectionId = !empty($data['collection_id']) ? (int)$data['collection_id'] : null;
+    $dossierId = !empty($data['dossier_id']) ? (int)$data['dossier_id'] : null;
+    if ($dossierId) {
+        $dos = financeGetDossier($db, $dossierId);
+        if (!$dos) {
+            throw new RuntimeException('Dossier / installation introuvable.');
+        }
+        if (($dos['statut'] ?? '') !== 'ouvert') {
+            throw new RuntimeException('Ce dossier est fermé. Rouvrez-le pour y rattacher des mouvements.');
+        }
+        if ($tiers === '' && trim((string)($dos['client_name'] ?? '')) !== '') {
+            $tiers = trim((string)$dos['client_name']);
+        }
+        if ($libelle === (string)($act['name'] ?? '') || $libelle === '') {
+            $libelle = (string)$dos['titre'];
+        }
+    }
     $createdBy = !empty($data['created_by']) ? (int)$data['created_by'] : null;
+    $notes = trim((string)($data['notes'] ?? ''));
 
     $db->beginTransaction();
     try {
         $receipt = financeNextReceiptNo($db);
-        $db->prepare('INSERT INTO t_fin_caisse (sens, date_ops, montant, devise, taux_change, activity_id, activity_autre, mode_paiement, tiers, libelle, collection_id, receipt_no, statut, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,\'valide\',?)')
+        $db->prepare('INSERT INTO t_fin_caisse (sens, date_ops, montant, devise, taux_change, activity_id, activity_autre, mode_paiement, tiers, libelle, notes, collection_id, dossier_id, receipt_no, statut, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'valide\',?)')
             ->execute([
                 $sens, $dateOps, $montant, $devise, $taux, $activityId,
                 $autre !== '' ? $autre : null, $mode,
                 $tiers !== '' ? $tiers : null, $libelle,
-                $collectionId, $receipt, $createdBy,
+                $notes !== '' ? $notes : null,
+                $collectionId, $dossierId, $receipt, $createdBy,
             ]);
         $id = (int)$db->lastInsertId();
         $db->commit();
@@ -462,6 +872,111 @@ function financeCreateCaisseMovement(PDO $db, array $data): array
         $db->rollBack();
         throw $e;
     }
+}
+
+/**
+ * Encaissement client sur un dossier → entrée caisse automatique.
+ *
+ * @return array{id:int,receipt_no:string}
+ */
+function financeDossierEncaissement(PDO $db, int $dossierId, array $data, ?int $userId = null): array
+{
+    $dos = financeGetDossier($db, $dossierId);
+    if (!$dos) {
+        throw new RuntimeException('Dossier introuvable.');
+    }
+    if (($dos['statut'] ?? '') !== 'ouvert') {
+        throw new RuntimeException('Dossier fermé : rouvez-le pour encaisser.');
+    }
+    $activityId = (int)($data['activity_id'] ?? 0);
+    if ($activityId < 1) {
+        $activityId = (int)($dos['activity_id'] ?? 0);
+    }
+    if ($activityId < 1) {
+        $activityId = financeDefaultLicenceActivityId($db);
+    }
+    $tiers = trim((string)($data['tiers'] ?? ''));
+    if ($tiers === '') {
+        $tiers = trim((string)($dos['client_name'] ?? ''));
+    }
+    $libelle = trim((string)($data['libelle'] ?? ''));
+    if ($libelle === '') {
+        $libelle = 'Encaissement — ' . (string)$dos['titre'];
+    }
+    return financeCreateCaisseMovement($db, [
+        'sens' => 'ENTREE',
+        'date_ops' => (string)($data['date_ops'] ?? date('Y-m-d')),
+        'montant' => (float)($data['montant'] ?? 0),
+        'devise' => (string)($data['devise'] ?? ($dos['devise'] ?? 'USD')),
+        'activity_id' => $activityId,
+        'mode_paiement' => (string)($data['mode_paiement'] ?? 'especes'),
+        'tiers' => $tiers,
+        'libelle' => $libelle,
+        'notes' => (string)($data['notes'] ?? ''),
+        'dossier_id' => $dossierId,
+        'created_by' => $userId,
+    ]);
+}
+
+/**
+ * Achat lié à un dossier → sortie caisse automatique.
+ * Quoi = libelle, Qui = tiers (fournisseur), Pourquoi = notes.
+ *
+ * @return array{id:int,receipt_no:string}
+ */
+function financeDossierAchat(PDO $db, int $dossierId, array $data, ?int $userId = null): array
+{
+    $dos = financeGetDossier($db, $dossierId);
+    if (!$dos) {
+        throw new RuntimeException('Dossier introuvable.');
+    }
+    if (($dos['statut'] ?? '') !== 'ouvert') {
+        throw new RuntimeException('Dossier fermé : rouvez-le pour saisir un achat.');
+    }
+    $quoi = trim((string)($data['quoi'] ?? $data['libelle'] ?? ''));
+    $qui = trim((string)($data['qui'] ?? $data['tiers'] ?? ''));
+    $pourquoi = trim((string)($data['pourquoi'] ?? $data['notes'] ?? ''));
+    if ($quoi === '') {
+        throw new RuntimeException('Indiquez quoi a été acheté.');
+    }
+    if ($qui === '') {
+        throw new RuntimeException('Indiquez le fournisseur / qui a fourni.');
+    }
+    if ($pourquoi === '') {
+        throw new RuntimeException('Indiquez pourquoi (motif de l\'achat).');
+    }
+    $activityId = (int)($data['activity_id'] ?? 0);
+    if ($activityId < 1) {
+        $activityId = (int)($dos['activity_id'] ?? 0);
+    }
+    if ($activityId < 1) {
+        // Préférer une charge bureau / activité liée aux achats matériels
+        foreach (financeListActivities($db, true) as $a) {
+            $kind = (string)($a['kind'] ?? '');
+            $code = (string)($a['code'] ?? '');
+            if ($kind === 'charge_bureau' || in_array($code, ['videosurveillance', 'im_system', 'support_informatique'], true)) {
+                $activityId = (int)$a['id'];
+                break;
+            }
+        }
+    }
+    if ($activityId < 1) {
+        $activityId = financeDefaultLicenceActivityId($db);
+    }
+    return financeCreateCaisseMovement($db, [
+        'sens' => 'SORTIE',
+        'date_ops' => (string)($data['date_ops'] ?? date('Y-m-d')),
+        'montant' => (float)($data['montant'] ?? 0),
+        'devise' => (string)($data['devise'] ?? ($dos['devise'] ?? 'USD')),
+        'activity_id' => $activityId,
+        'activity_autre' => (string)($data['activity_autre'] ?? ''),
+        'mode_paiement' => (string)($data['mode_paiement'] ?? 'especes'),
+        'tiers' => $qui,
+        'libelle' => $quoi,
+        'notes' => $pourquoi,
+        'dossier_id' => $dossierId,
+        'created_by' => $userId,
+    ]);
 }
 
 function financeCancelCaisse(PDO $db, int $id, ?int $userId = null, bool $ownDayOnly = false): void
@@ -475,11 +990,15 @@ function financeCancelCaisse(PDO $db, int $id, ?int $userId = null, bool $ownDay
     if (($row['statut'] ?? '') === 'annule') {
         return;
     }
+    $dateOps = (string)($row['date_ops'] ?? '');
+    if ($dateOps !== '' && financeIsDayClosed($db, $dateOps)) {
+        throw new RuntimeException('Cette journée est clôturée. Impossible d\'annuler un mouvement.');
+    }
     if ($ownDayOnly) {
         if ((int)($row['created_by'] ?? 0) !== (int)$userId) {
             throw new RuntimeException('Vous ne pouvez annuler que vos propres lignes.');
         }
-        if (($row['date_ops'] ?? '') !== date('Y-m-d')) {
+        if ($dateOps !== date('Y-m-d')) {
             throw new RuntimeException('Annulation limitée aux mouvements du jour.');
         }
     }
@@ -488,9 +1007,11 @@ function financeCancelCaisse(PDO $db, int $id, ?int $userId = null, bool $ownDay
 
 function financeGetCaisse(PDO $db, int $id): ?array
 {
-    $stmt = $db->prepare('SELECT c.*, a.name AS activity_name, a.is_autre, a.code AS activity_code, a.kind AS activity_kind
+    $stmt = $db->prepare('SELECT c.*, a.name AS activity_name, a.is_autre, a.code AS activity_code, a.kind AS activity_kind,
+            d.code AS dossier_code, d.titre AS dossier_titre
         FROM t_fin_caisse c
         LEFT JOIN t_fin_activities a ON a.id=c.activity_id
+        LEFT JOIN t_fin_dossiers d ON d.id=c.dossier_id
         WHERE c.id=?');
     $stmt->execute([$id]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -500,12 +1021,14 @@ function financeGetCaisse(PDO $db, int $id): ?array
 /**
  * @return list<array>
  */
-function financeListCaisse(PDO $db, string $from, string $to, ?string $sens = null, ?int $activityId = null): array
+function financeListCaisse(PDO $db, string $from, string $to, ?string $sens = null, ?int $activityId = null, ?int $dossierId = null): array
 {
-    $sql = 'SELECT c.*, a.name AS activity_name, a.is_autre, a.kind AS activity_kind, a.code AS activity_code, u.name AS created_by_name
+    $sql = 'SELECT c.*, a.name AS activity_name, a.is_autre, a.kind AS activity_kind, a.code AS activity_code,
+            u.name AS created_by_name, d.code AS dossier_code, d.titre AS dossier_titre
         FROM t_fin_caisse c
         LEFT JOIN t_fin_activities a ON a.id=c.activity_id
         LEFT JOIN t_admin_users u ON u.id=c.created_by
+        LEFT JOIN t_fin_dossiers d ON d.id=c.dossier_id
         WHERE c.date_ops BETWEEN ? AND ?';
     $params = [$from, $to];
     if ($sens !== null && $sens !== '') {
@@ -516,6 +1039,10 @@ function financeListCaisse(PDO $db, string $from, string $to, ?string $sens = nu
         $sql .= ' AND c.activity_id=?';
         $params[] = $activityId;
     }
+    if ($dossierId) {
+        $sql .= ' AND c.dossier_id=?';
+        $params[] = $dossierId;
+    }
     $sql .= ' ORDER BY c.date_ops DESC, c.id DESC';
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
@@ -523,17 +1050,26 @@ function financeListCaisse(PDO $db, string $from, string $to, ?string $sens = nu
 }
 
 /**
+ * Totaux caisse, optionnellement filtrés par mode de paiement.
+ *
  * @return array{USD:array{entrees:float,sorties:float,solde:float},CDF:array{entrees:float,sorties:float,solde:float}}
  */
-function financeCaisseTotals(PDO $db, string $from, string $to): array
+function financeCaisseTotals(PDO $db, string $from, string $to, ?string $modePaiement = null): array
 {
     $out = [
         'USD' => ['entrees' => 0.0, 'sorties' => 0.0, 'solde' => 0.0],
         'CDF' => ['entrees' => 0.0, 'sorties' => 0.0, 'solde' => 0.0],
     ];
-    $stmt = $db->prepare("SELECT devise, sens, COALESCE(SUM(montant),0) AS s FROM t_fin_caisse
-        WHERE statut='valide' AND date_ops BETWEEN ? AND ? GROUP BY devise, sens");
-    $stmt->execute([$from, $to]);
+    $sql = "SELECT devise, sens, COALESCE(SUM(montant),0) AS s FROM t_fin_caisse
+        WHERE statut='valide' AND date_ops BETWEEN ? AND ?";
+    $params = [$from, $to];
+    if ($modePaiement !== null && $modePaiement !== '') {
+        $sql .= ' AND mode_paiement=?';
+        $params[] = $modePaiement;
+    }
+    $sql .= ' GROUP BY devise, sens';
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $d = $r['devise'] ?? 'USD';
         if (!isset($out[$d])) {
@@ -549,6 +1085,150 @@ function financeCaisseTotals(PDO $db, string $from, string $to): array
         $out[$d]['solde'] = $v['entrees'] - $v['sorties'];
     }
     return $out;
+}
+
+/** Libellé écart clôture : Surplus / Manquant / Exact. */
+function financeEcartLabel(float $ecart): string
+{
+    if ($ecart > 0.009) {
+        return 'Surplus';
+    }
+    if ($ecart < -0.009) {
+        return 'Manquant';
+    }
+    return 'Exact';
+}
+
+function financeIsDayClosed(PDO $db, string $dateOps): bool
+{
+    financeEnsureTables($db);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOps)) {
+        return false;
+    }
+    $stmt = $db->prepare("SELECT id FROM t_fin_caisse_clotures WHERE date_ops=? AND statut='cloture' LIMIT 1");
+    $stmt->execute([$dateOps]);
+    return (bool)$stmt->fetchColumn();
+}
+
+function financeGetCloture(PDO $db, string $dateOps): ?array
+{
+    financeEnsureTables($db);
+    $stmt = $db->prepare('SELECT c.*, u.name AS closed_by_name, ur.name AS reopened_by_name
+        FROM t_fin_caisse_clotures c
+        LEFT JOIN t_admin_users u ON u.id=c.closed_by
+        LEFT JOIN t_admin_users ur ON ur.id=c.reopened_by
+        WHERE c.date_ops=? LIMIT 1');
+    $stmt->execute([$dateOps]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
+}
+
+/**
+ * @return list<array>
+ */
+function financeListClotures(PDO $db, int $limit = 40): array
+{
+    financeEnsureTables($db);
+    $limit = max(1, min(200, $limit));
+    $stmt = $db->query('SELECT c.*, u.name AS closed_by_name
+        FROM t_fin_caisse_clotures c
+        LEFT JOIN t_admin_users u ON u.id=c.closed_by
+        ORDER BY c.date_ops DESC
+        LIMIT ' . (int)$limit);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Clôture une journée de caisse (snapshot + comptage physique + écarts).
+ *
+ * @param array{fond_usd?:float,fond_cdf?:float,comptage_usd?:float,comptage_cdf?:float,notes?:string} $opts
+ * @return array cloture row
+ */
+function financeCloseDay(PDO $db, string $dateOps, ?int $userId = null, array $opts = []): array
+{
+    financeEnsureTables($db);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOps)) {
+        throw new RuntimeException('Date invalide.');
+    }
+    if (financeIsDayClosed($db, $dateOps)) {
+        throw new RuntimeException('Cette journée est déjà clôturée.');
+    }
+
+    $fondUsd = max(0.0, (float)($opts['fond_usd'] ?? 0));
+    $fondCdf = max(0.0, (float)($opts['fond_cdf'] ?? 0));
+    if (!array_key_exists('comptage_usd', $opts) || !array_key_exists('comptage_cdf', $opts)) {
+        throw new RuntimeException('Saisissez l\'argent compté en caisse (USD et CDF).');
+    }
+    $comptageUsd = (float)$opts['comptage_usd'];
+    $comptageCdf = (float)$opts['comptage_cdf'];
+    if ($comptageUsd < 0 || $comptageCdf < 0) {
+        throw new RuntimeException('Le comptage ne peut pas être négatif.');
+    }
+
+    $totals = financeCaisseTotals($db, $dateOps, $dateOps);
+    $especes = financeCaisseTotals($db, $dateOps, $dateOps, 'especes');
+    $theoriqueUsd = $fondUsd + $especes['USD']['solde'];
+    $theoriqueCdf = $fondCdf + $especes['CDF']['solde'];
+    $ecartUsd = $comptageUsd - $theoriqueUsd;
+    $ecartCdf = $comptageCdf - $theoriqueCdf;
+
+    $stmt = $db->prepare("SELECT COUNT(*) FROM t_fin_caisse WHERE date_ops=? AND statut='valide'");
+    $stmt->execute([$dateOps]);
+    $nb = (int)$stmt->fetchColumn();
+    $notes = trim((string)($opts['notes'] ?? ''));
+
+    $existing = financeGetCloture($db, $dateOps);
+    $params = [
+        $totals['USD']['entrees'], $totals['USD']['sorties'], $totals['USD']['solde'],
+        $totals['CDF']['entrees'], $totals['CDF']['sorties'], $totals['CDF']['solde'],
+        $nb,
+        $fondUsd, $fondCdf,
+        $theoriqueUsd, $theoriqueCdf,
+        $comptageUsd, $comptageCdf,
+        $ecartUsd, $ecartCdf,
+        $notes !== '' ? $notes : null,
+        $userId,
+    ];
+    if ($existing) {
+        $db->prepare("UPDATE t_fin_caisse_clotures SET
+            entrees_usd=?, sorties_usd=?, solde_usd=?,
+            entrees_cdf=?, sorties_cdf=?, solde_cdf=?,
+            nb_mouvements=?,
+            fond_usd=?, fond_cdf=?,
+            theorique_usd=?, theorique_cdf=?,
+            comptage_usd=?, comptage_cdf=?,
+            ecart_usd=?, ecart_cdf=?,
+            notes=?, closed_by=?, closed_at=NOW(),
+            reopened_by=NULL, reopened_at=NULL, statut='cloture'
+            WHERE date_ops=?")
+            ->execute([...$params, $dateOps]);
+    } else {
+        $db->prepare("INSERT INTO t_fin_caisse_clotures
+            (date_ops, entrees_usd, sorties_usd, solde_usd, entrees_cdf, sorties_cdf, solde_cdf,
+             nb_mouvements, fond_usd, fond_cdf, theorique_usd, theorique_cdf,
+             comptage_usd, comptage_cdf, ecart_usd, ecart_cdf,
+             notes, closed_by, closed_at, statut)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),'cloture')")
+            ->execute([$dateOps, ...$params]);
+    }
+    $row = financeGetCloture($db, $dateOps);
+    if (!$row) {
+        throw new RuntimeException('Clôture non enregistrée.');
+    }
+    return $row;
+}
+
+function financeReopenDay(PDO $db, string $dateOps, ?int $userId = null): void
+{
+    financeEnsureTables($db);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOps)) {
+        throw new RuntimeException('Date invalide.');
+    }
+    if (!financeIsDayClosed($db, $dateOps)) {
+        throw new RuntimeException('Cette journée n\'est pas clôturée.');
+    }
+    $db->prepare("UPDATE t_fin_caisse_clotures SET statut='rouvert', reopened_by=?, reopened_at=NOW() WHERE date_ops=? AND statut='cloture'")
+        ->execute([$userId, $dateOps]);
 }
 
 /**

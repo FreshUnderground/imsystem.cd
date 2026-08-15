@@ -1082,7 +1082,7 @@ function siteBrandHeroSlide(): array
         'version' => '',
         'image' => 'assets/images/screenshots/02_dashboard.png',
         'cta_label' => 'Demander une démo',
-        'cta_url' => '/demo',
+        'cta_url' => siteDemoAppUrl(),
         'body' => '',
         '_brand' => true,
         'id' => 0,

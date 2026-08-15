@@ -139,6 +139,15 @@ function siteLicenceImportPayload(PDO $db, array $payload, bool $importPcs = tru
             if (!in_array($provStatus, ['pending', 'ok', 'error'], true)) {
                 $provStatus = 'pending';
             }
+            $erpRaw = siteLicenceNormalizeErpApiUrl($lic['erp_api_url'] ?? '');
+            $erpApiUrl = null;
+            if ($erpRaw !== '') {
+                try {
+                    $erpApiUrl = siteLicenceResolveErpApiUrl($erpRaw, true);
+                } catch (Throwable $e) {
+                    $erpApiUrl = null;
+                }
+            }
 
             $existing = siteLicenceByKey($db, $key);
             if ($existing) {
@@ -146,18 +155,18 @@ function siteLicenceImportPayload(PDO $db, array $payload, bool $importPcs = tru
                     $stats['skipped']++;
                     continue;
                 }
-                $db->prepare('UPDATE tlicence SET subdomain=?, database_name=?, client_name=?, date_activation=?, date_expiration=?, pc_limit=?, status=?, notes=?, provision_status=? WHERE id=?')
+                $db->prepare('UPDATE tlicence SET subdomain=?, database_name=?, client_name=?, date_activation=?, date_expiration=?, pc_limit=?, status=?, notes=?, provision_status=?, erp_api_url=? WHERE id=?')
                     ->execute([
                         $subdomain, $database, $client, $activation, $expiration, $pcLimit, $status,
-                        $notes !== '' ? $notes : null, $provStatus, (int)$existing['id'],
+                        $notes !== '' ? $notes : null, $provStatus, $erpApiUrl, (int)$existing['id'],
                     ]);
                 $licenceId = (int)$existing['id'];
                 $stats['updated']++;
             } else {
-                $db->prepare('INSERT INTO tlicence (licence_key, subdomain, database_name, client_name, date_activation, date_expiration, pc_limit, status, notes, provision_status) VALUES (?,?,?,?,?,?,?,?,?,?)')
+                $db->prepare('INSERT INTO tlicence (licence_key, subdomain, database_name, client_name, date_activation, date_expiration, pc_limit, status, notes, provision_status, erp_api_url) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
                     ->execute([
                         $key, $subdomain, $database, $client, $activation, $expiration, $pcLimit, $status,
-                        $notes !== '' ? $notes : null, $provStatus,
+                        $notes !== '' ? $notes : null, $provStatus, $erpApiUrl,
                     ]);
                 $licenceId = (int)$db->lastInsertId();
                 $stats['imported']++;

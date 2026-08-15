@@ -32,7 +32,7 @@
         <h4>Contact</h4>
         <a href="tel:<?= siteEscape(preg_replace('/\s+/', '', $app['contact_phone'])) ?>"><?= siteEscape($app['contact_phone']) ?></a>
         <a href="mailto:<?= siteEscape($app['contact_email']) ?>"><?= siteEscape($app['contact_email']) ?></a>
-        <a href="/demo">Demander une démo</a>
+        <a href="<?= siteEscape(siteDemoAppUrl()) ?>" target="_blank" rel="noopener">Demander une démo</a>
         <a href="<?= siteEscape(siteDemoAppUrl()) ?>" target="_blank" rel="noopener">Essayer l'app</a>
       </div>
     </div>
@@ -41,7 +41,7 @@
       <span class="footer-legal">
         <a href="/mentions-legales">Mentions légales</a>
         <a href="/politique-confidentialite">Confidentialité</a>
-        <a href="/demo">Démo</a>
+        <a href="<?= siteEscape(siteDemoAppUrl()) ?>" target="_blank" rel="noopener">Démo</a>
       </span>
     </div>
   </div>

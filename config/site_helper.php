@@ -121,10 +121,16 @@ function siteDemoAppUrl(): string
 {
     $cfg = require __DIR__ . '/app.php';
     if (!empty($cfg['demo_app_url'])) {
-        return $cfg['demo_app_url'];
+        return (string)$cfg['demo_app_url'];
     }
-    $base = rtrim($cfg['platform_url'] ?? 'https://imsystem.investee-group.com', '/');
-    return $base . '/#/licence?demo=1';
+    $base = rtrim((string)($cfg['platform_url'] ?? 'https://app.imsystem.cd'), '/');
+    return $base !== '' ? $base : 'https://app.imsystem.cd';
+}
+
+/** URL plateforme app (CTA Demander une démo / Essayer l'app). */
+function siteAppUrl(): string
+{
+    return siteDemoAppUrl();
 }
 
 /** Documentation utilisateur (URL absolue ou ancre). */

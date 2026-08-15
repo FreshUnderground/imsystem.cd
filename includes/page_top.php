@@ -91,7 +91,7 @@
           </div>
         </div>
       </div>
-      <a href="/demo" class="btn btn-primary btn-sm nav-cta" data-cta="demo_nav">Demander une démo</a>
+      <a href="<?= siteEscape(siteDemoAppUrl()) ?>" class="btn btn-primary btn-sm nav-cta" target="_blank" rel="noopener" data-cta="demo_nav">Demander une démo</a>
     </div>
   </div>
   <div class="nav-backdrop" id="navBackdrop" hidden></div>

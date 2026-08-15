@@ -134,8 +134,12 @@ function adminHandleCrmAction(PDO $db, string $action): ?string
             $activation = date('Y-m-d');
             $expiration = date('Y-m-d', strtotime('+1 year'));
             $pcLimit = max(1, (int)($_POST['pc_limit'] ?? 1));
-            $db->prepare('INSERT INTO tlicence (licence_key, subdomain, database_name, client_name, date_activation, date_expiration, pc_limit, status, notes, provision_status) VALUES (?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$key, $subdomain, $database, $name, $activation, $expiration, $pcLimit, 'active', 'Depuis lead #' . $leadId, 'pending']);
+            $erpApiUrl = siteLicenceResolveErpApiUrl(
+                (string)($_POST['erp_api_url'] ?? siteLicenceDefaultErpApiUrl()),
+                true
+            );
+            $db->prepare('INSERT INTO tlicence (licence_key, subdomain, database_name, client_name, date_activation, date_expiration, pc_limit, status, notes, provision_status, erp_api_url) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$key, $subdomain, $database, $name, $activation, $expiration, $pcLimit, 'active', 'Depuis lead #' . $leadId, 'pending', $erpApiUrl]);
             $licenceId = (int)$db->lastInsertId();
             $moduleIds = array_map('intval', (array)($_POST['modules'] ?? []));
             if ($moduleIds) {

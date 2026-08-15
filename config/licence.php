@@ -60,6 +60,7 @@ function siteEnsureLicenceTables(PDO $db): void
         'provision_status' => "ENUM('pending','ok','error') NOT NULL DEFAULT 'pending'",
         'provisioned_at' => 'DATETIME NULL DEFAULT NULL',
         'provision_log' => 'TEXT NULL',
+        'erp_api_url' => 'VARCHAR(512) NULL DEFAULT NULL',
     ];
     foreach ($provCols as $col => $def) {
         $chk = $db->prepare("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
@@ -270,6 +271,7 @@ function siteLicenceVerify(PDO $db, string $licenceKey, string $pcIdentifier, st
                 'status' => 'active',
                 'modules' => $modules,
                 'platform_url' => siteLicencePlatformUrl(),
+                'erp_api_url' => siteLicenceNormalizeErpApiUrl($licence['erp_api_url'] ?? null) ?: null,
             ],
             'timestamp' => date('Y-m-d H:i:s'),
         ],
@@ -280,6 +282,52 @@ function siteLicencePlatformUrl(): string
 {
     $app = require __DIR__ . '/app.php';
     return rtrim((string)($app['platform_url'] ?? 'https://app.imsystem.cd'), '/');
+}
+
+/**
+ * Serveurs API ERP officiels (création / admin Flutter).
+ *
+ * @return array<string, string> url => label
+ */
+function siteLicenceErpApiUrlPresets(): array
+{
+    return [
+        'https://imsystem.investee-group.com/real_db_apis' => 'imsystem.investee-group.com',
+        'https://api.imsystem.cd/real_db_apis' => 'api.imsystem.cd',
+    ];
+}
+
+function siteLicenceNormalizeErpApiUrl(?string $url): string
+{
+    return rtrim(trim((string) $url), '/');
+}
+
+function siteLicenceDefaultErpApiUrl(): string
+{
+    $app = require __DIR__ . '/app.php';
+    $fromEnv = siteLicenceNormalizeErpApiUrl($app['erp_api_url'] ?? '');
+    $presets = siteLicenceErpApiUrlPresets();
+    if ($fromEnv !== '' && isset($presets[$fromEnv])) {
+        return $fromEnv;
+    }
+    return 'https://api.imsystem.cd/real_db_apis';
+}
+
+/** Valide et retourne une URL preset, ou lance RuntimeException. */
+function siteLicenceResolveErpApiUrl(?string $url, bool $required = true): string
+{
+    $cleaned = siteLicenceNormalizeErpApiUrl($url);
+    $presets = siteLicenceErpApiUrlPresets();
+    if ($cleaned === '') {
+        if ($required) {
+            throw new RuntimeException('Sélectionnez un serveur API (imsystem.investee-group.com ou api.imsystem.cd).');
+        }
+        return '';
+    }
+    if (!isset($presets[$cleaned])) {
+        throw new RuntimeException('Serveur API invalide. Choisissez imsystem.investee-group.com ou api.imsystem.cd.');
+    }
+    return $cleaned;
 }
 
 function siteLicenceApiBaseUrl(): string

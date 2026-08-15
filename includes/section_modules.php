@@ -95,7 +95,7 @@ foreach ($modules as $m) {
       </div>
       <footer class="module-modal__foot">
         <a href="<?= siteEscape(siteNavHref('contact')) ?>" class="btn btn-primary" data-cta="module_contact">Demander ce module</a>
-        <a href="/demo" class="btn btn-ghost" data-cta="module_demo">Demander une démo</a>
+        <a href="<?= siteEscape(siteDemoAppUrl()) ?>" class="btn btn-ghost" target="_blank" rel="noopener" data-cta="module_demo">Demander une démo</a>
       </footer>
     </div>
   </div>

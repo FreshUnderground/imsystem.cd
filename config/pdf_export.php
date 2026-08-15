@@ -915,3 +915,191 @@ function pdfSaveContractFile(array $contract, array $client): string
     $pdf->Output('F', $full);
     return 'storage/contracts/' . $file;
 }
+
+/**
+ * Rapport PDF — synthèse dossiers / coûts par activité.
+ *
+ * @param array{statut?:string,activity_id?:int,type?:string,from?:string,to?:string} $filters
+ */
+function pdfExportFinanceDossiersReport(PDO $db, array $filters = []): void
+{
+    require_once __DIR__ . '/finance.php';
+    financeEnsureTables($db);
+    $statut = (string)($filters['statut'] ?? 'tous');
+    $activityId = (int)($filters['activity_id'] ?? 0);
+    $type = (string)($filters['type'] ?? 'tous');
+    $from = (string)($filters['from'] ?? '');
+    $to = (string)($filters['to'] ?? '');
+    if ($from === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+        $from = date('Y-m-01');
+    }
+    if ($to === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+        $to = date('Y-m-d');
+    }
+    if ($from > $to) {
+        [$from, $to] = [$to, $from];
+    }
+
+    $byAct = financeCostsByActivityFromDossiers(
+        $db,
+        $statut === 'tous' ? null : $statut,
+        $activityId > 0 ? $activityId : null,
+        $type === 'tous' ? null : $type,
+        $from,
+        $to
+    );
+    $dossiers = financeListDossiers(
+        $db,
+        $statut === 'tous' ? null : $statut,
+        300,
+        $activityId > 0 ? $activityId : null,
+        $type === 'tous' ? null : $type,
+        $from,
+        $to
+    );
+    $types = financeDossierTypeLabels();
+    $statuts = financeDossierStatutLabels();
+
+    $totEnc = 0.0;
+    $totAch = 0.0;
+    foreach ($dossiers as $d) {
+        $totEnc += (float)$d['encaissed_usd'];
+        $totAch += (float)$d['achats_usd'];
+    }
+
+    $actRows = [];
+    foreach ($byAct as $b) {
+        $actRows[] = [
+            (string)$b['activity']['name'],
+            (string)(int)$b['nb_dossiers'],
+            (string)(int)$b['nb_ouverts'],
+            pdfMoney((float)$b['encaissed_usd']),
+            pdfMoney((float)$b['achats_usd']),
+            pdfMoney((float)$b['solde_usd']),
+            pdfMoney((float)$b['cout_moyen_usd']),
+            pdfMoney((float)$b['charge_ouverte_estimee_usd']),
+        ];
+    }
+    $dosRows = [];
+    foreach ($dossiers as $d) {
+        $dosRows[] = [
+            (string)$d['code'],
+            substr((string)$d['titre'], 0, 36),
+            substr((string)($d['activity_name'] ?? '—'), 0, 22),
+            substr($types[$d['type_dossier']] ?? (string)$d['type_dossier'], 0, 18),
+            pdfMoney((float)$d['encaissed_usd']),
+            pdfMoney((float)$d['achats_usd']),
+            pdfMoney((float)$d['solde_usd']),
+            $statuts[$d['statut']] ?? (string)$d['statut'],
+        ];
+    }
+
+    $filtreTxt = 'Periode : ' . $from . ' -> ' . $to
+        . ' | Statut : ' . ($statut === 'tous' ? 'Tous' : ($statuts[$statut] ?? $statut))
+        . ' | Type : ' . ($type === 'tous' ? 'Tous' : ($types[$type] ?? $type));
+    if ($activityId > 0) {
+        $act = financeGetActivity($db, $activityId);
+        $filtreTxt .= ' | Activite : ' . (string)($act['name'] ?? ('#' . $activityId));
+    }
+
+    pdfExportStructuredReport(
+        'Rapport dossiers / installations',
+        $filtreTxt,
+        [
+            [
+                'title' => 'Synthese',
+                'lines' => [
+                    'Nombre de dossiers : ' . count($dossiers),
+                    'Total encaisse USD : ' . pdfMoney($totEnc),
+                    'Total couts (achats) USD : ' . pdfMoney($totAch),
+                    'Solde global USD : ' . pdfMoney($totEnc - $totAch),
+                ],
+            ],
+            [
+                'title' => 'Couts par activite',
+                'table' => [
+                    'headers' => ['Activite', 'Nb', 'Ouv.', 'Encaisse', 'Couts', 'Solde', 'Moy.', 'Charge est.'],
+                    'rows' => $actRows,
+                    'widths' => [45, 12, 14, 28, 28, 28, 26, 30],
+                ],
+            ],
+            [
+                'title' => 'Liste des dossiers',
+                'table' => [
+                    'headers' => ['Code', 'Titre', 'Activite', 'Type', 'Encaisse', 'Couts', 'Solde', 'Statut'],
+                    'rows' => $dosRows,
+                    'widths' => [28, 48, 32, 28, 26, 26, 26, 22],
+                ],
+            ],
+        ],
+        'rapport-dossiers-' . preg_replace('/[^0-9-]+/', '', $from) . '_' . preg_replace('/[^0-9-]+/', '', $to) . '.pdf',
+        'L'
+    );
+}
+
+/**
+ * Rapport PDF — détail d'un dossier (encaissements + achats).
+ */
+function pdfExportFinanceDossierDetail(PDO $db, int $dossierId, ?string $from = null, ?string $to = null): void
+{
+    require_once __DIR__ . '/finance.php';
+    financeEnsureTables($db);
+    $dos = financeGetDossier($db, $dossierId);
+    if (!$dos) {
+        throw new RuntimeException('Dossier introuvable.');
+    }
+    $from = ($from && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) ? $from : null;
+    $to = ($to && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) ? $to : null;
+    $tot = financeDossierTotals($db, $dossierId, $from, $to);
+    $ops = financeListDossierMouvements($db, $dossierId, $from, $to);
+    $types = financeDossierTypeLabels();
+    $statuts = financeDossierStatutLabels();
+
+    $period = ($from && $to) ? ($from . ' -> ' . $to) : 'Toutes periodes';
+    $mvtRows = [];
+    foreach ($ops as $r) {
+        $isIn = ($r['sens'] ?? '') === 'ENTREE';
+        $mvtRows[] = [
+            (string)$r['date_ops'],
+            $isIn ? 'Encaissement' : 'Achat',
+            pdfMoney((float)$r['montant'], (string)$r['devise']),
+            substr((string)($r['libelle'] ?? ''), 0, 40),
+            substr((string)($r['tiers'] ?? ''), 0, 28),
+            substr((string)($r['notes'] ?? ''), 0, 36),
+            (string)($r['receipt_no'] ?? ''),
+        ];
+    }
+
+    $lines = [
+        'Encaisse USD : ' . pdfMoney($tot['USD']['entrees']),
+        'Achats / couts USD : ' . pdfMoney($tot['USD']['sorties']),
+        'Solde USD : ' . pdfMoney($tot['USD']['solde']),
+        'Solde CDF : ' . pdfMoney($tot['CDF']['solde'], 'CDF'),
+    ];
+    if (!empty($dos['montant_devis'])) {
+        $lines[] = 'Devis : ' . pdfMoney((float)$dos['montant_devis'], (string)$dos['devise']);
+    }
+
+    pdfExportStructuredReport(
+        'Dossier ' . (string)$dos['code'] . ' — ' . (string)$dos['titre'],
+        'Activite : ' . (string)($dos['activity_name'] ?? '—')
+            . ' | Type : ' . ($types[$dos['type_dossier']] ?? (string)$dos['type_dossier'])
+            . ' | Client : ' . (string)($dos['client_name'] ?? '—')
+            . ' | Statut : ' . ($statuts[$dos['statut']] ?? (string)$dos['statut'])
+            . ' | Periode : ' . $period,
+        [
+            ['title' => 'Soldes', 'lines' => $lines],
+            [
+                'title' => 'Mouvements (quoi / combien / qui / pourquoi)',
+                'table' => [
+                    'headers' => ['Date', 'Type', 'Combien', 'Quoi', 'Qui', 'Pourquoi', 'Recu'],
+                    'rows' => $mvtRows,
+                    'widths' => [22, 26, 28, 52, 36, 48, 28],
+                ],
+            ],
+        ],
+        'dossier-' . preg_replace('/[^a-zA-Z0-9_-]+/', '-', (string)$dos['code']) . '.pdf',
+        'L'
+    );
+}
+

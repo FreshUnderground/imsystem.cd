@@ -10,6 +10,9 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
 
     $financeActions = [
         'fin_caisse_save', 'fin_caisse_cancel', 'fin_caisse_receipt_pdf', 'fin_caisse_report_pdf',
+        'fin_caisse_close_day', 'fin_caisse_reopen_day',
+        'fin_dossier_save', 'fin_dossier_status', 'fin_dossier_encaissement', 'fin_dossier_achat',
+        'fin_dossier_report_pdf',
         'fin_report_pdf',
         'fin_budget_save', 'fin_budget_delete',
         'fin_cost_save', 'fin_cost_delete',
@@ -42,14 +45,20 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
             'mode_paiement' => (string)($_POST['mode_paiement'] ?? 'especes'),
             'tiers' => (string)($_POST['tiers'] ?? ''),
             'libelle' => (string)($_POST['libelle'] ?? ''),
+            'dossier_id' => (int)($_POST['dossier_id'] ?? 0),
             'created_by' => $uid,
         ]);
         $print = !empty($_POST['print_receipt']);
+        $qs = $print
+            ? ['msg' => 'saved', 'receipt_id' => $created['id'], 'print' => 1]
+            : ['msg' => 'saved', 'receipt_id' => $created['id']];
+        $dosId = (int)($_POST['dossier_id'] ?? 0);
+        if ($dosId > 0) {
+            $qs['dossier_id'] = $dosId;
+        }
         return [
             'tab' => 'finance_caisse',
-            'qs' => $print
-                ? ['msg' => 'saved', 'receipt_id' => $created['id'], 'print' => 1]
-                : ['msg' => 'saved', 'receipt_id' => $created['id']],
+            'qs' => $qs,
         ];
     }
 
@@ -101,6 +110,165 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
         $situation = financeSituationEntreprise($db, $from, $to);
         $opName = (string)($user['name'] ?? '');
         pdfExportCaisseReport($from, $to, $rows, $totals, $opName, $situation);
+        exit;
+    }
+
+    if ($action === 'fin_caisse_close_day') {
+        if (!adminCan('finance_caisse') && !adminCan('finance')) {
+            throw new RuntimeException('Accès refusé.');
+        }
+        $dateOps = trim((string)($_POST['date_ops'] ?? date('Y-m-d')));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOps)) {
+            $dateOps = date('Y-m-d');
+        }
+        $parseAmt = static function ($key): float {
+            return (float)str_replace(',', '.', (string)($_POST[$key] ?? '0'));
+        };
+        if (!isset($_POST['comptage_usd']) || !isset($_POST['comptage_cdf']) || trim((string)$_POST['comptage_usd']) === '' || trim((string)$_POST['comptage_cdf']) === '') {
+            throw new RuntimeException('Comptez et saisissez l\'argent réel en caisse (USD et CDF) avant de clôturer.');
+        }
+        $closed = financeCloseDay($db, $dateOps, $uid, [
+            'fond_usd' => $parseAmt('fond_usd'),
+            'fond_cdf' => $parseAmt('fond_cdf'),
+            'comptage_usd' => $parseAmt('comptage_usd'),
+            'comptage_cdf' => $parseAmt('comptage_cdf'),
+            'notes' => trim((string)($_POST['notes'] ?? '')),
+        ]);
+        $ecartUsd = (float)($closed['ecart_usd'] ?? 0);
+        $ecartCdf = (float)($closed['ecart_cdf'] ?? 0);
+        $msg = 'day_closed';
+        if (abs($ecartUsd) > 0.009 || abs($ecartCdf) > 0.009) {
+            $msg = 'day_closed_ecart';
+        }
+        return [
+            'tab' => 'finance_caisse',
+            'qs' => ['msg' => $msg, 'from' => $dateOps, 'to' => $dateOps],
+        ];
+    }
+
+    if ($action === 'fin_caisse_reopen_day') {
+        if (!adminCan('finance')) {
+            throw new RuntimeException('Seul la direction peut rouvrir une journée clôturée.');
+        }
+        $dateOps = trim((string)($_POST['date_ops'] ?? ''));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOps)) {
+            throw new RuntimeException('Date invalide.');
+        }
+        financeReopenDay($db, $dateOps, $uid);
+        return [
+            'tab' => 'finance_caisse',
+            'qs' => ['msg' => 'day_reopened', 'from' => $dateOps, 'to' => $dateOps],
+        ];
+    }
+
+    if ($action === 'fin_dossier_save') {
+        if (!adminCan('finance_caisse') && !adminCan('finance')) {
+            throw new RuntimeException('Accès refusé.');
+        }
+        $saved = financeSaveDossier($db, [
+            'id' => (int)($_POST['id'] ?? 0),
+            'titre' => (string)($_POST['titre'] ?? ''),
+            'client_name' => (string)($_POST['client_name'] ?? ''),
+            'type_dossier' => (string)($_POST['type_dossier'] ?? 'autre'),
+            'activity_id' => (int)($_POST['activity_id'] ?? 0),
+            'devise' => (string)($_POST['devise'] ?? 'USD'),
+            'montant_devis' => $_POST['montant_devis'] ?? null,
+            'statut' => (string)($_POST['statut'] ?? 'ouvert'),
+            'notes' => (string)($_POST['notes'] ?? ''),
+        ], $uid);
+        return [
+            'tab' => 'finance_dossiers',
+            'qs' => ['msg' => 'saved', 'id' => $saved['id']],
+        ];
+    }
+
+    if ($action === 'fin_dossier_status') {
+        if (!adminCan('finance_caisse') && !adminCan('finance')) {
+            throw new RuntimeException('Accès refusé.');
+        }
+        $id = (int)($_POST['id'] ?? 0);
+        $statut = (string)($_POST['statut'] ?? 'ouvert');
+        $dos = financeGetDossier($db, $id);
+        if (!$dos) {
+            throw new RuntimeException('Dossier introuvable.');
+        }
+        if (!isset(financeDossierStatutLabels()[$statut])) {
+            throw new RuntimeException('Statut invalide.');
+        }
+        financeSaveDossier($db, array_merge($dos, ['statut' => $statut]), $uid);
+        return [
+            'tab' => 'finance_dossiers',
+            'qs' => ['msg' => 'saved', 'id' => $id],
+        ];
+    }
+
+    if ($action === 'fin_dossier_encaissement') {
+        if (!adminCan('finance_caisse') && !adminCan('finance')) {
+            throw new RuntimeException('Accès refusé.');
+        }
+        $dossierId = (int)($_POST['dossier_id'] ?? 0);
+        $created = financeDossierEncaissement($db, $dossierId, [
+            'montant' => (float)str_replace(',', '.', (string)($_POST['montant'] ?? '0')),
+            'devise' => (string)($_POST['devise'] ?? 'USD'),
+            'date_ops' => (string)($_POST['date_ops'] ?? date('Y-m-d')),
+            'mode_paiement' => (string)($_POST['mode_paiement'] ?? 'especes'),
+            'activity_id' => (int)($_POST['activity_id'] ?? 0),
+            'tiers' => (string)($_POST['tiers'] ?? ''),
+            'libelle' => (string)($_POST['libelle'] ?? ''),
+            'notes' => (string)($_POST['notes'] ?? ''),
+        ], $uid);
+        return [
+            'tab' => 'finance_dossiers',
+            'qs' => ['msg' => 'encaissement', 'id' => $dossierId, 'receipt_id' => $created['id']],
+        ];
+    }
+
+    if ($action === 'fin_dossier_achat') {
+        if (!adminCan('finance_caisse') && !adminCan('finance')) {
+            throw new RuntimeException('Accès refusé.');
+        }
+        $dossierId = (int)($_POST['dossier_id'] ?? 0);
+        $created = financeDossierAchat($db, $dossierId, [
+            'quoi' => (string)($_POST['quoi'] ?? ''),
+            'qui' => (string)($_POST['qui'] ?? ''),
+            'pourquoi' => (string)($_POST['pourquoi'] ?? ''),
+            'montant' => (float)str_replace(',', '.', (string)($_POST['montant'] ?? '0')),
+            'devise' => (string)($_POST['devise'] ?? 'USD'),
+            'date_ops' => (string)($_POST['date_ops'] ?? date('Y-m-d')),
+            'mode_paiement' => (string)($_POST['mode_paiement'] ?? 'especes'),
+            'activity_id' => (int)($_POST['activity_id'] ?? 0),
+        ], $uid);
+        return [
+            'tab' => 'finance_dossiers',
+            'qs' => ['msg' => 'achat', 'id' => $dossierId, 'receipt_id' => $created['id']],
+        ];
+    }
+
+    if ($action === 'fin_dossier_report_pdf') {
+        if (!adminCan('finance_caisse') && !adminCan('finance')) {
+            throw new RuntimeException('Accès refusé.');
+        }
+        $kind = (string)($_POST['kind'] ?? $_GET['kind'] ?? 'synthese');
+        $from = trim((string)($_POST['from'] ?? $_GET['from'] ?? date('Y-m-01')));
+        $to = trim((string)($_POST['to'] ?? $_GET['to'] ?? date('Y-m-d')));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+            $from = date('Y-m-01');
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+            $to = date('Y-m-d');
+        }
+        if ($kind === 'detail') {
+            $dossierId = (int)($_POST['dossier_id'] ?? $_GET['dossier_id'] ?? 0);
+            pdfExportFinanceDossierDetail($db, $dossierId, $from, $to);
+            exit;
+        }
+        pdfExportFinanceDossiersReport($db, [
+            'statut' => (string)($_POST['statut'] ?? $_GET['statut'] ?? 'tous'),
+            'activity_id' => (int)($_POST['activity_id'] ?? $_GET['activity_id'] ?? 0),
+            'type' => (string)($_POST['type'] ?? $_GET['type'] ?? 'tous'),
+            'from' => $from,
+            'to' => $to,
+        ]);
         exit;
     }
 

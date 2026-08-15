@@ -394,6 +394,7 @@ $pageTitles = [
     'crm_sync' => ['Synchronisations', 'Schéma licence et heartbeat app'],
     'finance_dashboard' => ['Direction Finance', 'Brief lundi et KPIs COMEX'],
     'finance_caisse' => ['Caisse bureau', 'Entrées, sorties et reçus'],
+    'finance_dossiers' => ['Dossiers / installations', 'Encaissé, achats et solde par chantier'],
     'finance_receipt' => ['Reçu de caisse', 'Aperçu et impression'],
     'finance_treasury' => ['Trésorerie', 'Fiche hebdo et prévisions 30/60/90'],
     'finance_budget' => ['Budget annuel', 'Prévu vs réalisé'],

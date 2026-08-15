@@ -21,7 +21,7 @@ return [
     'whatsapp'      => siteEnv('WHATSAPP', '243975955375'),
     'notify_email'  => siteEnv('NOTIFY_EMAIL', '') ?: siteEnv('CONTACT_EMAIL', 'investeegroupsarl@gmail.com'),
     'platform_url'  => siteEnv('PLATFORM_URL', 'https://app.imsystem.cd'),
-    'demo_app_url'  => siteEnv('DEMO_APP_URL', 'https://app.imsystem.cd/#/licence?demo=1'),
+    'demo_app_url'  => siteEnv('DEMO_APP_URL', 'https://app.imsystem.cd'),
     'company_url'   => siteEnv('COMPANY_URL', 'https://www.investee-group.com'),
     // APIs ERP Flutter (sous-domaine dédié)
     'erp_api_url'   => siteEnv('ERP_API_URL', 'https://api.imsystem.cd/real_db_apis'),
