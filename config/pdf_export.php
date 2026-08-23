@@ -224,7 +224,7 @@ function pdfExportCaisseReceipt(array $mvt): void
  * @param list<array> $rows mouvements (financeListCaisse)
  * @param array{USD:array{entrees:float,sorties:float,solde:float},CDF:array{entrees:float,sorties:float,solde:float}} $totals
  */
-function pdfExportCaisseReport(string $from, string $to, array $rows, array $totals, string $operator = '', ?array $situation = null): void
+function pdfExportCaisseReport(string $from, string $to, array $rows, array $totals, string $operator = '', ?array $situation = null, ?array $report = null): void
 {
     try {
         pdfEnsureFpdfLoaded();
@@ -251,12 +251,22 @@ function pdfExportCaisseReport(string $from, string $to, array $rows, array $tot
     $fmt = static function (float $n): string {
         return number_format($n, 2, ',', ' ');
     };
-    $pdf->Cell(90, 5, pdfToLatin1('USD  Entrees: ' . $fmt((float)($totals['USD']['entrees'] ?? 0))
+    $repUsd = (float)($report['USD'] ?? 0);
+    $repCdf = (float)($report['CDF'] ?? 0);
+    if (abs($repUsd) > 0.009 || abs($repCdf) > 0.009) {
+        $pdf->Cell(0, 5, pdfToLatin1('Report avant le ' . $from . '  :  USD ' . $fmt($repUsd) . '  |  CDF ' . $fmt($repCdf)), 0, 1);
+    }
+    $pdf->Cell(0, 5, pdfToLatin1('USD  Entrees: ' . $fmt((float)($totals['USD']['entrees'] ?? 0))
         . '  |  Sorties: ' . $fmt((float)($totals['USD']['sorties'] ?? 0))
-        . '  |  Solde: ' . $fmt((float)($totals['USD']['solde'] ?? 0))), 0, 1);
-    $pdf->Cell(90, 5, pdfToLatin1('CDF  Entrees: ' . $fmt((float)($totals['CDF']['entrees'] ?? 0))
+        . '  |  Solde periode: ' . $fmt((float)($totals['USD']['solde'] ?? 0))), 0, 1);
+    $pdf->Cell(0, 5, pdfToLatin1('CDF  Entrees: ' . $fmt((float)($totals['CDF']['entrees'] ?? 0))
         . '  |  Sorties: ' . $fmt((float)($totals['CDF']['sorties'] ?? 0))
-        . '  |  Solde: ' . $fmt((float)($totals['CDF']['solde'] ?? 0))), 0, 1);
+        . '  |  Solde periode: ' . $fmt((float)($totals['CDF']['solde'] ?? 0))), 0, 1);
+    $soldeRealUsd = $repUsd + (float)($totals['USD']['solde'] ?? 0);
+    $soldeRealCdf = $repCdf + (float)($totals['CDF']['solde'] ?? 0);
+    $pdf->SetFont('Helvetica', 'B', 10);
+    $pdf->Cell(0, 6, pdfToLatin1('Solde reel en caisse  :  USD ' . $fmt($soldeRealUsd) . '  |  CDF ' . $fmt($soldeRealCdf)), 0, 1);
+    $pdf->SetFont('Helvetica', '', 9);
     if (is_array($situation) && isset($situation['USD'])) {
         $usd = $situation['USD'];
         $pdf->Ln(2);

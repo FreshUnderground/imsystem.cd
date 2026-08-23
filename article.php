@@ -137,8 +137,8 @@ $catClass = [
       </div>
 
       <footer class="article-actions">
-        <a href="<?= siteEscape(siteDemoAppUrl()) ?>" class="btn btn-primary" target="_blank" rel="noopener" data-cta="article_demo">Demander une démo</a>
-        <a href="<?= siteEscape(siteDemoAppUrl()) ?>" class="btn btn-outline" target="_blank" rel="noopener" data-cta="article_try">Essayer l'application</a>
+        <a href="<?= siteEscape(siteRequestDemoUrl()) ?>" class="btn btn-primary" data-cta="article_demo">Demander une démo</a>
+        <a href="<?= siteEscape(siteTryAppUrl()) ?>" class="btn btn-outline" target="_blank" rel="noopener" data-cta="article_try">Essayer l'application</a>
         <a href="<?= siteEscape(siteNavHref('nouveautes')) ?>" class="btn btn-ghost-dark">← Toutes les nouveautés</a>
       </footer>
     </article>

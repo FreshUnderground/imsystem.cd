@@ -40,12 +40,15 @@ function siteChatReply(string $message, array $app, ?PDO $db = null): array
     }
 
     if (preg_match('/\b(demo|essai|tester|essayer)\b/u', $q)) {
-        $url = $app['demo_app_url'] ?? ($app['platform_url'] ?? '#');
+        $tryUrl = function_exists('siteTryAppUrl') ? siteTryAppUrl() : (($app['demo_app_url'] ?? ($app['platform_url'] ?? '#')) . '?demo=1');
+        $demoUrl = function_exists('siteRequestDemoUrl') ? siteRequestDemoUrl() : '/demo';
         return [
-            'text' => "Vous pouvez tester IM-SYSTEM gratuitement : ouvrez la demo en ligne (licence demo automatique). Ideal pour explorer caisse, stocks et tableaux de bord.",
+            'text' => "Essayez IM-SYSTEM en ligne (démo interactive automatique) ou réservez un créneau avec un conseiller INVESTEE-GROUP.",
             'suggestions' => ['Tarifs', 'Modules', 'Support'],
-            'link' => $url,
-            'link_label' => 'Lancer la demo',
+            'link' => $tryUrl,
+            'link_label' => 'Essayer l\'application',
+            'link_secondary' => $demoUrl,
+            'link_secondary_label' => 'Demander une démo',
         ];
     }
 
@@ -53,16 +56,16 @@ function siteChatReply(string $message, array $app, ?PDO $db = null): array
         return [
             'text' => "IM-SYSTEM propose des licences par module et des packs metier (commerce, ecole, hotel...). Les tarifs sont sur la page Tarifs. Notre equipe etablit un devis selon vos sites et modules.",
             'suggestions' => ['Demo gratuite', 'Demander un devis', 'Modules'],
-            'link' => '#tarifs',
+            'link' => '/tarifs#tarifs',
             'link_label' => 'Voir les tarifs',
         ];
     }
 
     if (preg_match('/\b(module|fonction|fonctionnalite|erp|caisse|stock|compta|ohada)\b/u', $q)) {
         return [
-            'text' => "IM-SYSTEM inclut 18+ modules : caisse multi-devises, comptabilite SYSCOHADA, stocks, facturation, depot relais, ecoles, hotels, salle de fetes, vehicules, credits, RH et plus. Tout fonctionne hors ligne avec synchronisation cloud.",
+            'text' => "IM-SYSTEM inclut 21+ modules : caisse multi-devises, comptabilite SYSCOHADA, stocks, facturation, depot relais, exportations, ecoles, hotels, salle de fetes, vehicules, production, projets ONG, credits, RH et plus. Tout fonctionne hors ligne avec synchronisation cloud.",
             'suggestions' => ['Ecoles', 'Hotels', 'Demo gratuite'],
-            'link' => '#modules',
+            'link' => '/produit#modules',
             'link_label' => 'Voir les modules',
         ];
     }
@@ -130,7 +133,7 @@ function siteChatReply(string $message, array $app, ?PDO $db = null): array
     if (preg_match('/\b(documentation|docs?|manuel|guide)\b/u', $q)) {
         $docs = function_exists('siteDocsUrl') ? siteDocsUrl() : '#ressources';
         return [
-            'text' => 'Consultez la documentation et les tutoriels vidéo directement sur le site (section Ressources). INVESTEE-GROUP assure aussi formation et support dans 7 bureaux RDC.',
+            'text' => 'Consultez la documentation complète IM-SYSTEM sur le site (section Ressources) : démarrage, caisse, stocks, école, hôtel, dépôt relais, sync offline et support. INVESTEE-GROUP assure aussi formation dans 7 bureaux RDC.',
             'suggestions' => ['Tutoriels', 'Support'],
             'link' => $docs !== '' ? $docs : '#ressources',
             'link_label' => 'Ouvrir la documentation',
@@ -141,7 +144,7 @@ function siteChatReply(string $message, array $app, ?PDO $db = null): array
         return [
             'text' => "Pour un devis personnalise, laissez-nous vos coordonnees via le formulaire ci-dessous ou la section Contact. Precisez votre secteur et le nombre de sites.",
             'suggestions' => ['WhatsApp'],
-            'link' => '#contact',
+            'link' => '/#contact',
             'link_label' => 'Formulaire contact',
             'show_lead_form' => true,
         ];

@@ -93,6 +93,118 @@ function adminFinanceKpi(string $label, string $value, string $tone = 'info', st
     echo '</div>';
 }
 
+/** Barre « afficher la saisie » (cartes de formulaire masquées par défaut). */
+function adminFinanceSaisieBar(array $buttons, string $hint = ''): void
+{
+    echo '<div class="fin-caisse-bar fin-saisie-bar">';
+    echo '<div class="fin-caisse-bar-left">';
+    foreach ($buttons as $b) {
+        $id = (string)($b['id'] ?? '');
+        $label = (string)($b['label'] ?? 'Saisie');
+        $open = !empty($b['open']);
+        $cls = (string)($b['class'] ?? 'btn btn-primary btn-sm');
+        echo '<button type="button" class="' . siteEscape($cls) . '" data-fin-saisie-toggle="' . siteEscape($id)
+            . '" aria-expanded="' . ($open ? 'true' : 'false') . '" aria-controls="' . siteEscape($id) . '">'
+            . siteEscape($label) . '</button>';
+    }
+    echo '</div>';
+    if ($hint !== '') {
+        echo '<p class="fin-caisse-bar-hint">' . siteEscape($hint) . '</p>';
+    }
+    echo '</div>';
+}
+
+function adminFinanceSaisiePanelStart(string $panelId, bool $open = false): void
+{
+    echo '<div id="' . siteEscape($panelId) . '" class="fin-panel-collapse"' . ($open ? '' : ' hidden') . '>';
+}
+
+function adminFinanceSaisiePanelEnd(): void
+{
+    echo '</div>';
+}
+
+function adminFinanceSaisieHideBtn(string $panelId, string $label = 'Masquer'): string
+{
+    return '<button type="button" class="btn btn-ghost btn-sm" data-fin-saisie-hide="'
+        . siteEscape($panelId) . '">' . siteEscape($label) . '</button>';
+}
+
+/** Ligne caisse modifiable / supprimable (journée ouverte + droits). */
+function adminFinanceCaisseRowEditable(array $r, array $closedDates, int $uid, bool $isDir): bool
+{
+    if (($r['statut'] ?? '') !== 'valide') {
+        return false;
+    }
+    $dateOps = (string)($r['date_ops'] ?? '');
+    if ($dateOps !== '' && !empty($closedDates[$dateOps])) {
+        return false;
+    }
+    if ($isDir) {
+        return true;
+    }
+    if ((int)($r['created_by'] ?? 0) !== $uid) {
+        return false;
+    }
+    return $dateOps === date('Y-m-d');
+}
+
+function adminFinanceCaisseFilterQs(string $from, string $to, int $filterActivityId, string $filterDevise, string $filterSearch): string
+{
+    return http_build_query(array_filter([
+        'tab' => 'finance_caisse',
+        'from' => $from,
+        'to' => $to,
+        'activity_id' => $filterActivityId > 0 ? $filterActivityId : null,
+        'devise' => $filterDevise !== '' ? $filterDevise : null,
+        'q' => $filterSearch !== '' ? $filterSearch : null,
+    ], static fn($v) => $v !== null && $v !== ''));
+}
+
+/** Script global : bascule des panneaux de saisie finance. */
+function adminFinanceSaisieScript(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    ?>
+<script>
+(function(){
+  function panel(id){ return id ? document.getElementById(id) : null; }
+  function setExpanded(id, open){
+    document.querySelectorAll('[data-fin-saisie-toggle="'+id+'"]').forEach(function(b){
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+  function show(id){
+    var el = panel(id); if (!el) return;
+    el.hidden = false; setExpanded(id, true);
+    el.scrollIntoView({ behavior:'smooth', block:'start' });
+    var focus = el.querySelector('input:not([type=hidden]),select,textarea');
+    if (focus) setTimeout(function(){ try{ focus.focus(); }catch(e){} }, 180);
+  }
+  function hide(id){
+    var el = panel(id); if (!el) return;
+    el.hidden = true; setExpanded(id, false);
+  }
+  document.addEventListener('click', function(e){
+    var t = e.target.closest('[data-fin-saisie-toggle]');
+    if (t) {
+      var id = t.getAttribute('data-fin-saisie-toggle');
+      var el = panel(id);
+      if (el && el.hidden) show(id); else hide(id);
+      return;
+    }
+    var h = e.target.closest('[data-fin-saisie-hide]');
+    if (h) hide(h.getAttribute('data-fin-saisie-hide'));
+  });
+})();
+</script>
+    <?php
+}
+
 function adminRenderFinanceChargeTable(string $title, array $lines, string $tab, string $from, string $to): void
 {
     echo '<div class="fin-charge-panel">';
@@ -345,6 +457,7 @@ function adminRenderFinanceTabs(PDO $db, string $tab): void
     } elseif ($tab === 'finance_pricing') {
         adminRenderFinancePricing($db);
     }
+    adminFinanceSaisieScript();
     echo '</div>';
 }
 
@@ -403,6 +516,9 @@ function adminRenderFinanceCaisse(PDO $db): void
     }
     $activities = financeListActivities($db, true);
     $modes = financeModeLabels();
+    $user = adminCurrentUser();
+    $uid = (int)($user['id'] ?? 0);
+    $isDir = adminFinanceCanDirection();
     $today = date('Y-m-d');
     $monthStart = date('Y-m-01');
     $caissierOnly = adminFinanceCanCaisse() && !adminFinanceCanDirection();
@@ -423,6 +539,11 @@ function adminRenderFinanceCaisse(PDO $db): void
     $filterActivityId = (int)($_GET['activity_id'] ?? 0);
     $filterActivity = $filterActivityId > 0 ? financeGetActivity($db, $filterActivityId) : null;
     $filterDossierId = (int)($_GET['dossier_id'] ?? 0);
+    $filterDevise = trim((string)($_GET['devise'] ?? ''));
+    if ($filterDevise !== '' && $filterDevise !== 'USD' && $filterDevise !== 'CDF') {
+        $filterDevise = '';
+    }
+    $filterSearch = trim((string)($_GET['q'] ?? ''));
     $dossiersOuverts = financeListDossiersOuverts($db);
     $journalTitle = ($from === $to && $from === $today)
         ? 'Journal du jour'
@@ -430,15 +551,30 @@ function adminRenderFinanceCaisse(PDO $db): void
     if ($filterActivity) {
         $journalTitle .= ' — ' . (string)$filterActivity['name'];
     }
+    if ($filterDevise !== '') {
+        $journalTitle .= ' — ' . $filterDevise;
+    }
+    if ($filterSearch !== '') {
+        $journalTitle .= ' — « ' . $filterSearch . ' »';
+    }
     $rows = financeListCaisse(
         $db,
         $from,
         $to,
         null,
         $filterActivityId > 0 ? $filterActivityId : null,
-        $filterDossierId > 0 ? $filterDossierId : null
+        $filterDossierId > 0 ? $filterDossierId : null,
+        $filterDevise !== '' ? $filterDevise : null,
+        $filterSearch !== '' ? $filterSearch : null
     );
     $totals = financeCaisseTotals($db, $from, $to);
+    $report = financeCaisseReport($db, $from);
+    $soldeRealUsd = $report['USD'] + $totals['USD']['solde'];
+    $soldeRealCdf = $report['CDF'] + $totals['CDF']['solde'];
+    $editMvtId = (int)($_GET['edit_id'] ?? 0);
+    $editMvt = null;
+    $openComposer = false;
+    $caisseFilterQs = adminFinanceCaisseFilterQs($from, $to, $filterActivityId, $filterDevise, $filterSearch);
     $situation = financeSituationEntreprise($db, $from, $to);
     $receiptId = (int)($_GET['receipt_id'] ?? 0);
     $closeDate = ($from === $to) ? $from : $today;
@@ -458,7 +594,17 @@ function adminRenderFinanceCaisse(PDO $db): void
             $closedDates[$d] = true;
         }
     }
-    $todayTotals = ($closeDate === $today) ? $totals : financeCaisseTotals($db, $closeDate, $closeDate);
+    if ($editMvtId > 0) {
+        $candidate = financeGetCaisse($db, $editMvtId);
+        if ($candidate && adminFinanceCaisseRowEditable($candidate, $closedDates, $uid, $isDir)) {
+            $editMvt = $candidate;
+            $openComposer = true;
+        } else {
+            $editMvtId = 0;
+        }
+    }
+    // Toujours recalculer le jour de clôture (pas le filtre mois) pour des soldes immédiats et exacts
+    $todayTotals = financeCaisseTotals($db, $closeDate, $closeDate);
     $especesTotals = financeCaisseTotals($db, $closeDate, $closeDate, 'especes');
     $todayNb = 0;
     foreach (financeListCaisse($db, $closeDate, $closeDate) as $op) {
@@ -469,7 +615,16 @@ function adminRenderFinanceCaisse(PDO $db): void
     $msg = (string)($_GET['msg'] ?? '');
 ?>
   <?php if ($receiptId > 0 && !empty($_GET['print'])): ?>
-  <script>window.location.href='?tab=finance_receipt&id=<?= $receiptId ?>';</script>
+  <script>
+  (function(){
+    window.open('?tab=finance_receipt&id=<?= $receiptId ?>', '_blank');
+    if (window.history && window.history.replaceState) {
+      var u = new URL(window.location.href);
+      u.searchParams.delete('print');
+      window.history.replaceState({}, '', u.toString());
+    }
+  })();
+  </script>
   <?php endif; ?>
 
   <?php if ($msg === 'day_closed'): ?>
@@ -478,8 +633,28 @@ function adminRenderFinanceCaisse(PDO $db): void
   <div class="admin-alert err">Journée clôturée avec écart (surplus ou manquant). Vérifiez le détail ci-dessous.</div>
   <?php elseif ($msg === 'day_reopened'): ?>
   <div class="admin-alert ok">Journée rouverte. Vous pouvez à nouveau enregistrer ou annuler des mouvements.</div>
+  <?php elseif ($msg === 'saved'): ?>
+  <div class="admin-alert ok" id="finSoldesFlash">Opération enregistrée — soldes recalculés.</div>
+  <?php elseif ($msg === 'updated'): ?>
+  <div class="admin-alert ok" id="finSoldesFlash">Mouvement modifié — soldes recalculés.</div>
+  <?php elseif ($msg === 'cancelled'): ?>
+  <div class="admin-alert ok" id="finSoldesFlash">Mouvement annulé — soldes recalculés.</div>
   <?php endif; ?>
 
+  <div class="fin-caisse-bar">
+    <div class="fin-caisse-bar-left">
+      <button type="button" class="btn btn-primary btn-sm" id="finBtnShowOp" aria-expanded="false" aria-controls="finComposerWrap">Nouvelle opération</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="finBtnShowClose" aria-expanded="false" aria-controls="finClosePanel">Clôture</button>
+      <?php if ($dayClosed): ?>
+      <span class="adm-badge ok">Journée clôturée</span>
+      <?php else: ?>
+      <span class="adm-badge">Journée ouverte</span>
+      <?php endif; ?>
+    </div>
+    <p class="fin-caisse-bar-hint">Journal et soldes en priorité — saisie et clôture à la demande</p>
+  </div>
+
+  <div id="finClosePanel" class="fin-panel-collapse" hidden>
   <div class="admin-card" style="border-left:4px solid <?= $dayClosed ? '#16a34a' : '#2563eb' ?>">
     <div class="admin-card-head">
       <div>
@@ -494,6 +669,7 @@ function adminRenderFinanceCaisse(PDO $db): void
         </p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn btn-ghost btn-sm" data-fin-hide="close">Masquer</button>
         <a href="?tab=finance_caisse&amp;from=<?= urlencode($closeDate) ?>&amp;to=<?= urlencode($closeDate) ?>" class="btn btn-ghost btn-sm">Voir le journal du jour</a>
         <form method="post" style="display:inline"><?= siteCsrfField() ?>
           <input type="hidden" name="action" value="fin_caisse_report_pdf" />
@@ -620,40 +796,55 @@ function adminRenderFinanceCaisse(PDO $db): void
       <?php endif; ?>
     </div>
   </div>
+  </div><!-- /#finClosePanel -->
 
-  <div class="fin-composer is-entree<?= $dayClosed && $closeDate === $today ? ' is-locked' : '' ?>" id="finComposer">
+  <div id="finComposerWrap" class="fin-panel-collapse"<?= $openComposer ? '' : ' hidden' ?>>
+  <div class="fin-composer is-entree<?= $dayClosed && $closeDate === $today && !$editMvt ? ' is-locked' : '' ?><?= $editMvt && ($editMvt['sens'] ?? '') === 'SORTIE' ? ' is-sortie' : '' ?>" id="finComposer">
     <div class="fin-composer-head">
       <div>
-        <h2>Nouvelle opération</h2>
-        <p>Encaissement ou décaissement — USD / CDF</p>
+        <h2><?= $editMvt ? 'Modifier l\'opération' : 'Nouvelle opération' ?></h2>
+        <p><?= $editMvt ? 'Reçu ' . siteEscape((string)($editMvt['receipt_no'] ?? '')) . ' — enregistrez pour mettre à jour' : 'Encaissement ou décaissement — USD / CDF' ?></p>
       </div>
-      <?php if ($receiptId > 0): ?>
-      <a class="btn btn-ghost btn-sm" href="?tab=finance_receipt&amp;id=<?= $receiptId ?>">Dernier reçu</a>
-      <?php endif; ?>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <?php if ($receiptId > 0 && !$editMvt): ?>
+        <a class="btn btn-ghost btn-sm" href="?tab=finance_receipt&amp;id=<?= $receiptId ?>">Dernier reçu</a>
+        <?php endif; ?>
+        <?php if ($editMvt): ?>
+        <a href="?<?= siteEscape($caisseFilterQs) ?>" class="btn btn-ghost btn-sm">Annuler modification</a>
+        <?php endif; ?>
+        <button type="button" class="btn btn-ghost btn-sm" data-fin-hide="op">Masquer</button>
+      </div>
     </div>
     <div class="fin-composer-body">
-      <?php if ($dayClosed && $closeDate === $today): ?>
+      <?php if ($dayClosed && $closeDate === $today && !$editMvt): ?>
       <div class="admin-alert err">Journée d'aujourd'hui clôturée — saisie bloquée. Demandez à la direction de rouvrir si correction nécessaire.</div>
       <?php else: ?>
       <div class="fin-seg" role="group" aria-label="Sens de l'opération">
-        <button type="button" class="finance-btn-entree is-active" data-sens="ENTREE">Entrée</button>
-        <button type="button" class="finance-btn-sortie" data-sens="SORTIE">Sortie</button>
+        <button type="button" class="finance-btn-entree<?= (!$editMvt || ($editMvt['sens'] ?? '') === 'ENTREE') ? ' is-active' : '' ?>" data-sens="ENTREE">Entrée</button>
+        <button type="button" class="finance-btn-sortie<?= $editMvt && ($editMvt['sens'] ?? '') === 'SORTIE' ? ' is-active' : '' ?>" data-sens="SORTIE">Sortie</button>
       </div>
 
       <form method="post" class="admin-form" id="finCaisseForm">
         <?= siteCsrfField() ?>
-        <input type="hidden" name="action" value="fin_caisse_save" />
-        <input type="hidden" name="sens" id="finSens" value="ENTREE" />
+        <input type="hidden" name="action" value="<?= $editMvt ? 'fin_caisse_update' : 'fin_caisse_save' ?>" />
+        <?php if ($editMvt): ?>
+        <input type="hidden" name="id" value="<?= (int)$editMvt['id'] ?>" />
+        <?php endif; ?>
+        <input type="hidden" name="sens" id="finSens" value="<?= siteEscape((string)($editMvt['sens'] ?? 'ENTREE')) ?>" />
+        <input type="hidden" name="filter_from" value="<?= siteEscape($from) ?>" />
+        <input type="hidden" name="filter_to" value="<?= siteEscape($to) ?>" />
+        <input type="hidden" name="filter_devise" value="<?= siteEscape($filterDevise) ?>" />
+        <input type="hidden" name="filter_q" value="<?= siteEscape($filterSearch) ?>" />
         <div class="fin-amount-row">
           <div class="admin-field" style="margin:0">
             <label>Montant *</label>
-            <input type="number" step="0.01" min="0.01" name="montant" required placeholder="0,00" inputmode="decimal" />
+            <input type="number" step="0.01" min="0.01" name="montant" required placeholder="0,00" inputmode="decimal" value="<?= $editMvt ? siteEscape((string)$editMvt['montant']) : '' ?>" />
           </div>
           <div class="admin-field" style="margin:0">
             <label>Devise</label>
             <select name="devise" required>
-              <option value="USD">USD</option>
-              <option value="CDF">CDF</option>
+              <option value="USD"<?= (!$editMvt || ($editMvt['devise'] ?? '') === 'USD') ? ' selected' : '' ?>>USD</option>
+              <option value="CDF"<?= $editMvt && ($editMvt['devise'] ?? '') === 'CDF' ? ' selected' : '' ?>>CDF</option>
             </select>
           </div>
         </div>
@@ -661,7 +852,7 @@ function adminRenderFinanceCaisse(PDO $db): void
         <div class="admin-field fin-act-picker">
           <label>Poste / activité *</label>
           <select name="activity_id" id="finActivity" class="fin-act-select" required>
-            <?= adminFinanceActivitySelectOptions($activities) ?>
+            <?= adminFinanceActivitySelectOptions($activities, $editMvt ? (int)($editMvt['activity_id'] ?? 0) : 0) ?>
           </select>
           <div class="fin-kind-tabs" id="finKindTabs"></div>
           <div id="finActPanels"></div>
@@ -669,17 +860,25 @@ function adminRenderFinanceCaisse(PDO $db): void
         </div>
         <div class="admin-field" id="finAutreWrap" style="display:none">
           <label>Préciser *</label>
-          <input type="text" name="activity_autre" id="finAutre" placeholder="Ex. transport, location salle…" />
+          <input type="text" name="activity_autre" id="finAutre" placeholder="Ex. transport, location salle…" value="<?= $editMvt ? siteEscape((string)($editMvt['activity_autre'] ?? '')) : '' ?>" />
         </div>
         <div class="admin-field">
           <label>Dossier / installation</label>
           <select name="dossier_id" id="finDossier">
             <option value="0">— Aucun (opération générale) —</option>
-            <?php foreach ($dossiersOuverts as $d): ?>
-            <option value="<?= (int)$d['id'] ?>"<?= $filterDossierId === (int)$d['id'] ? ' selected' : '' ?>>
+            <?php
+              $editDosId = $editMvt ? (int)($editMvt['dossier_id'] ?? 0) : $filterDossierId;
+              $dossierIdsShown = [];
+              foreach ($dossiersOuverts as $d):
+                $dossierIdsShown[(int)$d['id']] = true;
+            ?>
+            <option value="<?= (int)$d['id'] ?>"<?= $editDosId === (int)$d['id'] ? ' selected' : '' ?>>
               <?= siteEscape($d['code'] . ' — ' . $d['titre'] . ($d['client_name'] !== '' ? ' (' . $d['client_name'] . ')' : '')) ?>
             </option>
             <?php endforeach; ?>
+            <?php if ($editMvt && $editDosId > 0 && empty($dossierIdsShown[$editDosId])): ?>
+            <option value="<?= $editDosId ?>" selected><?= siteEscape((string)($editMvt['dossier_code'] ?? 'Dossier #' . $editDosId)) ?></option>
+            <?php endif; ?>
           </select>
           <p class="admin-field-hint">Rattachez l'encaissement ou l'achat au dossier pour suivre le solde de l'installation. <a href="?tab=finance_dossiers">Gérer les dossiers</a></p>
         </div>
@@ -689,38 +888,140 @@ function adminRenderFinanceCaisse(PDO $db): void
             <label>Mode de paiement</label>
             <select name="mode_paiement">
               <?php foreach ($modes as $k => $l): ?>
-              <option value="<?= siteEscape($k) ?>"><?= siteEscape($l) ?></option>
+              <option value="<?= siteEscape($k) ?>"<?= ($editMvt && ($editMvt['mode_paiement'] ?? '') === $k) || (!$editMvt && $k === 'especes') ? ' selected' : '' ?>><?= siteEscape($l) ?></option>
               <?php endforeach; ?>
             </select>
           </div>
           <div class="admin-field">
             <label>Tiers (qui paie / reçoit)</label>
-            <input type="text" name="tiers" placeholder="Nom du client ou fournisseur" />
+            <input type="text" name="tiers" placeholder="Nom du client ou fournisseur" value="<?= $editMvt ? siteEscape((string)($editMvt['tiers'] ?? '')) : '' ?>" />
           </div>
           <div class="admin-field">
             <label>Date</label>
-            <input type="date" name="date_ops" value="<?= siteEscape(date('Y-m-d')) ?>" />
+            <input type="date" name="date_ops" value="<?= siteEscape((string)($editMvt['date_ops'] ?? date('Y-m-d'))) ?>" />
           </div>
           <div class="admin-field">
             <label>Libellé</label>
-            <input type="text" name="libelle" placeholder="Objet du mouvement" />
+            <input type="text" name="libelle" placeholder="Objet du mouvement" value="<?= $editMvt ? siteEscape((string)($editMvt['libelle'] ?? '')) : '' ?>" />
           </div>
         </div>
         <div class="fin-submit-row">
-          <button type="submit" class="btn btn-primary" id="finSubmitBtn">Enregistrer l'entrée</button>
+          <button type="submit" class="btn btn-primary" id="finSubmitBtn"><?= $editMvt ? 'Enregistrer les modifications' : 'Enregistrer l\'entrée' ?></button>
+          <?php if (!$editMvt): ?>
           <label class="fin-check"><input type="checkbox" name="print_receipt" value="1" checked /> Imprimer le reçu</label>
+          <?php endif; ?>
         </div>
       </form>
       <?php endif; ?>
     </div>
   </div>
+  </div><!-- /#finComposerWrap -->
 
-  <div class="fin-kpis">
-    <?php adminFinanceKpi('Entrées', financeMoney($totals['USD']['entrees']), 'in'); ?>
-    <?php adminFinanceKpi('Sorties', financeMoney($totals['USD']['sorties']), 'out'); ?>
-    <?php adminFinanceKpi('Solde USD', financeMoney($totals['USD']['solde']), $totals['USD']['solde'] >= 0 ? 'ok' : 'bad'); ?>
-    <?php adminFinanceKpi('Solde CDF', financeMoney($totals['CDF']['solde'], 'CDF'), 'info'); ?>
+  <aside class="fin-side-rail" id="finSideRail" data-mode="auto" aria-label="Actions caisse">
+    <button type="button" class="fin-side-rail-tab" id="finRailPeek" title="Actions caisse" aria-label="Actions caisse">⋮</button>
+    <div class="fin-side-rail-panel">
+      <button type="button" class="fin-side-rail-btn is-op" id="finRailShowOp" title="Nouvelle opération">+</button>
+      <button type="button" class="fin-side-rail-btn is-close" id="finRailShowClose" title="Clôture de journée">◎</button>
+      <button type="button" class="fin-side-rail-btn is-mode" id="finRailModeBtn" title="Mode affichage du bouton">Mode</button>
+    </div>
+  </aside>
+  <script>
+  (function(){
+    var KEY = 'finCaisseRailMode';
+    var rail = document.getElementById('finSideRail');
+    var modeBtn = document.getElementById('finRailModeBtn');
+    var opPanel = document.getElementById('finComposerWrap');
+    var closePanel = document.getElementById('finClosePanel');
+    var btnOp = document.getElementById('finBtnShowOp');
+    var btnClose = document.getElementById('finBtnShowClose');
+    var railOp = document.getElementById('finRailShowOp');
+    var railClose = document.getElementById('finRailShowClose');
+
+    function setMode(mode){
+      mode = mode === 'pinned' ? 'pinned' : 'auto';
+      if (rail) rail.setAttribute('data-mode', mode);
+      try { localStorage.setItem(KEY, mode); } catch (e) {}
+      if (modeBtn) {
+        modeBtn.textContent = mode === 'pinned' ? 'Épinglé' : 'Auto';
+        modeBtn.title = mode === 'pinned'
+          ? 'Bouton toujours visible — cliquer pour masquer (survol)'
+          : 'Bouton masqué — apparaît au survol — cliquer pour épingler';
+      }
+    }
+    try { setMode(localStorage.getItem(KEY) || 'auto'); } catch (e) { setMode('auto'); }
+
+    function showPanel(which){
+      if (which === 'op' && opPanel) {
+        opPanel.hidden = false;
+        if (btnOp) btnOp.setAttribute('aria-expanded', 'true');
+        opPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        var montant = opPanel.querySelector('input[name=montant]');
+        if (montant) setTimeout(function(){ montant.focus(); }, 200);
+      }
+      if (which === 'close' && closePanel) {
+        closePanel.hidden = false;
+        if (btnClose) btnClose.setAttribute('aria-expanded', 'true');
+        closePanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+    function hidePanel(which){
+      if (which === 'op' && opPanel) {
+        opPanel.hidden = true;
+        if (btnOp) btnOp.setAttribute('aria-expanded', 'false');
+      }
+      if (which === 'close' && closePanel) {
+        closePanel.hidden = true;
+        if (btnClose) btnClose.setAttribute('aria-expanded', 'false');
+      }
+    }
+    function togglePanel(which){
+      var el = which === 'op' ? opPanel : closePanel;
+      if (!el) return;
+      if (el.hidden) showPanel(which); else hidePanel(which);
+    }
+
+    if (btnOp) btnOp.addEventListener('click', function(){ togglePanel('op'); });
+    if (btnClose) btnClose.addEventListener('click', function(){ togglePanel('close'); });
+    if (railOp) railOp.addEventListener('click', function(){ showPanel('op'); });
+    if (railClose) railClose.addEventListener('click', function(){ showPanel('close'); });
+    if (modeBtn) modeBtn.addEventListener('click', function(){
+      setMode((rail && rail.getAttribute('data-mode') === 'pinned') ? 'auto' : 'pinned');
+    });
+    document.querySelectorAll('[data-fin-hide]').forEach(function(b){
+      b.addEventListener('click', function(){ hidePanel(b.getAttribute('data-fin-hide')); });
+    });
+
+    var msg = <?= json_encode($msg) ?>;
+    if (msg === 'day_closed' || msg === 'day_closed_ecart' || msg === 'day_reopened') {
+      showPanel('close');
+    }
+  })();
+  </script>
+
+  <?php if ($filterDevise === '' || $filterDevise === 'USD'): ?>
+  <div class="fin-kpis" id="finSoldesKpisUsd">
+    <?php adminFinanceKpi('Report USD', financeMoney($report['USD']), $report['USD'] >= 0 ? 'info' : 'bad', 'Avant le ' . siteEscape($from)); ?>
+    <?php adminFinanceKpi('Entrées USD', financeMoney($totals['USD']['entrees']), 'in'); ?>
+    <?php adminFinanceKpi('Sorties USD', financeMoney($totals['USD']['sorties']), 'out'); ?>
+    <?php adminFinanceKpi('Solde réel USD', financeMoney($soldeRealUsd), $soldeRealUsd >= 0 ? 'ok' : 'bad', 'Report + période'); ?>
   </div>
+  <?php endif; ?>
+  <?php if ($filterDevise === '' || $filterDevise === 'CDF'): ?>
+  <div class="fin-kpis" id="finSoldesKpisCdf">
+    <?php adminFinanceKpi('Report CDF', financeMoney($report['CDF'], 'CDF'), $report['CDF'] >= 0 ? 'info' : 'bad', 'Avant le ' . siteEscape($from)); ?>
+    <?php adminFinanceKpi('Entrées CDF', financeMoney($totals['CDF']['entrees'], 'CDF'), 'in'); ?>
+    <?php adminFinanceKpi('Sorties CDF', financeMoney($totals['CDF']['sorties'], 'CDF'), 'out'); ?>
+    <?php adminFinanceKpi('Solde réel CDF', financeMoney($soldeRealCdf, 'CDF'), $soldeRealCdf >= 0 ? 'ok' : 'bad', 'Report + période'); ?>
+  </div>
+  <?php endif; ?>
+  <?php if ($msg === 'saved' || $msg === 'cancelled' || $msg === 'updated'): ?>
+  <script>
+  (function(){
+    var el = document.getElementById('finSoldesKpisUsd') || document.getElementById('finSoldesKpisCdf') || document.getElementById('finSoldesFlash');
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  })();
+  </script>
+  <?php endif; ?>
 
   <?php adminRenderFinanceSituation($situation, 'finance_caisse', $from, $to); ?>
 
@@ -728,10 +1029,13 @@ function adminRenderFinanceCaisse(PDO $db): void
     $weekStart = financeWeekStart($today);
     $yearStart = date('Y-01-01');
     $actQs = $filterActivityId > 0 ? '&activity_id=' . $filterActivityId : '';
-    $qsToday = 'tab=finance_caisse&from=' . urlencode($today) . '&to=' . urlencode($today) . $actQs;
-    $qsWeek = 'tab=finance_caisse&from=' . urlencode($weekStart) . '&to=' . urlencode($today) . $actQs;
-    $qsMonth = 'tab=finance_caisse&from=' . urlencode($monthStart) . '&to=' . urlencode($today) . $actQs;
-    $qsYear = 'tab=finance_caisse&from=' . urlencode($yearStart) . '&to=' . urlencode($today) . $actQs;
+    $devQs = $filterDevise !== '' ? '&devise=' . urlencode($filterDevise) : '';
+    $searchQs = $filterSearch !== '' ? '&q=' . urlencode($filterSearch) : '';
+    $extraQs = $actQs . $devQs . $searchQs;
+    $qsToday = 'tab=finance_caisse&from=' . urlencode($today) . '&to=' . urlencode($today) . $extraQs;
+    $qsWeek = 'tab=finance_caisse&from=' . urlencode($weekStart) . '&to=' . urlencode($today) . $extraQs;
+    $qsMonth = 'tab=finance_caisse&from=' . urlencode($monthStart) . '&to=' . urlencode($today) . $extraQs;
+    $qsYear = 'tab=finance_caisse&from=' . urlencode($yearStart) . '&to=' . urlencode($today) . $extraQs;
     $pillOn = static function (string $f, string $t) use ($from, $to): string {
         return ($from === $f && $to === $t) ? ' is-on' : '';
     };
@@ -740,6 +1044,7 @@ function adminRenderFinanceCaisse(PDO $db): void
     <div class="admin-card-head">
       <div><h2><?= siteEscape($journalTitle) ?></h2>
         <p><?= siteEscape($from) ?><?= $from !== $to ? ' → ' . siteEscape($to) : '' ?>
+          · tri : plus récent en haut
           <?php if ($filterActivity): ?>
           <span class="adm-badge ok" style="margin-left:6px"><?= siteEscape((string)$filterActivity['name']) ?></span>
           <?php endif; ?>
@@ -768,21 +1073,48 @@ function adminRenderFinanceCaisse(PDO $db): void
           <?php endif; ?>
           <input type="date" name="from" value="<?= siteEscape($from) ?>" />
           <input type="date" name="to" value="<?= siteEscape($to) ?>" />
-          <button class="btn btn-ghost btn-sm">OK</button>
+          <select name="devise" style="padding:7px 8px;border:1px solid var(--fin-line);border-radius:8px;font:inherit;font-size:.82rem;background:#fff">
+            <option value="">Toutes devises</option>
+            <option value="USD"<?= $filterDevise === 'USD' ? ' selected' : '' ?>>USD</option>
+            <option value="CDF"<?= $filterDevise === 'CDF' ? ' selected' : '' ?>>CDF</option>
+          </select>
+          <input type="text" name="q" value="<?= siteEscape($filterSearch) ?>" placeholder="Rechercher (tiers, libellé, reçu…)" style="padding:7px 10px;border:1px solid var(--fin-line);border-radius:8px;font:inherit;font-size:.82rem;background:#fff;min-width:180px" />
+          <button class="btn btn-ghost btn-sm">Rechercher</button>
         </form>
+        <?php if ($filterDevise !== '' || $filterSearch !== ''): ?>
+        <a href="?tab=finance_caisse&amp;from=<?= urlencode($from) ?>&amp;to=<?= urlencode($to) ?><?= $filterActivityId > 0 ? '&amp;activity_id=' . $filterActivityId : '' ?>" class="btn btn-ghost btn-sm" style="color:#b91c1c">✕ Effacer filtres</a>
+        <?php endif; ?>
       </div>
     </div>
     <div class="admin-card-body flush">
       <div class="admin-table-wrap">
         <table class="admin-table">
-          <thead><tr><th>Date</th><th>Sens</th><th>Montant</th><th>Activité</th><th>Dossier</th><th>Tiers</th><th>Par</th><th>Reçu</th><th></th></tr></thead>
+          <thead><tr><th>Date ↓</th><th>Sens</th><th>Montant</th><th>Activité</th><th>Dossier</th><th>Tiers</th><th>Par</th><th>Reçu</th><th class="fin-col-actions">Actions</th></tr></thead>
           <tbody>
+          <?php
+            $showRepUsd = ($filterDevise === '' || $filterDevise === 'USD') && abs($report['USD']) > 0.009;
+            $showRepCdf = ($filterDevise === '' || $filterDevise === 'CDF') && abs($report['CDF']) > 0.009;
+          ?>
+          <?php if ($showRepUsd || $showRepCdf): ?>
+            <tr style="background:#f0f9ff;font-weight:600">
+              <td colspan="2">Report (avant le <?= siteEscape($from) ?>)</td>
+              <td class="<?= ($showRepUsd ? $report['USD'] : $report['CDF']) >= 0 ? 'fin-amt-in' : 'fin-amt-out' ?>">
+                <?php if ($showRepUsd): ?><?= siteEscape(financeMoney($report['USD'])) ?> USD<?php endif; ?>
+                <?php if ($showRepUsd && $showRepCdf): ?> · <?php endif; ?>
+                <?php if ($showRepCdf): ?><?= siteEscape(financeMoney($report['CDF'], 'CDF')) ?><?php endif; ?>
+              </td>
+              <td colspan="6"></td>
+            </tr>
+          <?php endif; ?>
           <?php foreach ($rows as $r):
             $act = financeActivityLabel($r, ['name' => (string)($r['activity_name'] ?? ''), 'is_autre' => (int)($r['is_autre'] ?? 0)]);
             $annule = ($r['statut'] ?? '') === 'annule';
             $kind = (string)($r['activity_kind'] ?? '');
+            $canEdit = adminFinanceCaisseRowEditable($r, $closedDates, $uid, $isDir);
+            $editQs = $caisseFilterQs . '&edit_id=' . (int)$r['id'];
+            $isEditing = $editMvtId === (int)$r['id'];
           ?>
-            <tr class="<?= $annule ? 'finance-row-annule' : '' ?>">
+            <tr class="<?= $annule ? 'finance-row-annule' : '' ?><?= $isEditing ? ' fin-row-editing' : '' ?>">
               <td><?= siteEscape($r['date_ops']) ?></td>
               <td><span class="adm-badge <?= $r['sens'] === 'ENTREE' ? 'ok' : 'off' ?>"><?= $r['sens'] === 'ENTREE' ? 'Entrée' : 'Sortie' ?></span></td>
               <td class="<?= $r['sens'] === 'ENTREE' ? 'fin-amt-in' : 'fin-amt-out' ?>"><?= $r['sens'] === 'SORTIE' ? '− ' : '+ ' ?><?= siteEscape(financeMoney((float)$r['montant'], (string)$r['devise'])) ?></td>
@@ -803,15 +1135,22 @@ function adminRenderFinanceCaisse(PDO $db): void
                 <s><?= siteEscape($r['receipt_no']) ?></s>
                 <?php endif; ?>
               </td>
-              <td>
-                <?php if (!$annule && empty($closedDates[(string)$r['date_ops']])): ?>
-                <form method="post" onsubmit="return confirm('Annuler ce mouvement ?');"><?= siteCsrfField() ?>
-                  <input type="hidden" name="action" value="fin_caisse_cancel" />
-                  <input type="hidden" name="id" value="<?= (int)$r['id'] ?>" />
-                  <button class="btn btn-ghost btn-sm">Annuler</button>
-                </form>
+              <td class="fin-col-actions">
+                <?php if ($canEdit): ?>
+                <div class="fin-row-actions">
+                  <a href="?<?= siteEscape($editQs) ?>" class="btn btn-ghost btn-sm fin-btn-edit" title="Modifier">Modifier</a>
+                  <form method="post" onsubmit="return confirm('Supprimer ce mouvement ?\nIl sera annulé et retiré des soldes.');"><?= siteCsrfField() ?>
+                    <input type="hidden" name="action" value="fin_caisse_cancel" />
+                    <input type="hidden" name="id" value="<?= (int)$r['id'] ?>" />
+                    <input type="hidden" name="filter_from" value="<?= siteEscape($from) ?>" />
+                    <input type="hidden" name="filter_to" value="<?= siteEscape($to) ?>" />
+                    <input type="hidden" name="filter_devise" value="<?= siteEscape($filterDevise) ?>" />
+                    <input type="hidden" name="filter_q" value="<?= siteEscape($filterSearch) ?>" />
+                    <button type="submit" class="btn btn-ghost btn-sm fin-btn-del" title="Supprimer">Supprimer</button>
+                  </form>
+                </div>
                 <?php elseif (!$annule): ?>
-                <span class="adm-badge ok">Clôturé</span>
+                <span class="adm-badge ok" title="Journée clôturée ou droits insuffisants">Verrouillé</span>
                 <?php else: ?>
                 <span class="adm-badge off">Annulé</span>
                 <?php endif; ?>
@@ -822,6 +1161,21 @@ function adminRenderFinanceCaisse(PDO $db): void
             <tr><td colspan="9"><div class="fin-empty"><strong>Aucun mouvement</strong><span>Changez la période ou enregistrez une entrée / sortie.</span></div></td></tr>
           <?php endif; ?>
           </tbody>
+          <tfoot>
+            <tr style="background:#f8fafc;font-weight:700;border-top:2px solid var(--fin-line)">
+              <td colspan="2">Solde en caisse</td>
+              <td>
+                <?php if ($filterDevise === '' || $filterDevise === 'USD'): ?>
+                <span class="<?= $soldeRealUsd >= 0 ? 'fin-amt-in' : 'fin-amt-out' ?>"><?= siteEscape(financeMoney($soldeRealUsd)) ?> USD</span>
+                <?php endif; ?>
+                <?php if ($filterDevise === ''): ?> · <?php endif; ?>
+                <?php if ($filterDevise === '' || $filterDevise === 'CDF'): ?>
+                <span class="<?= $soldeRealCdf >= 0 ? 'fin-amt-in' : 'fin-amt-out' ?>"><?= siteEscape(financeMoney($soldeRealCdf, 'CDF')) ?></span>
+                <?php endif; ?>
+              </td>
+              <td colspan="6"></td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>
@@ -998,9 +1352,20 @@ function adminRenderFinanceCaisse(PDO $db): void
     document.querySelectorAll('[data-sens]').forEach(function(btn){
       btn.addEventListener('click', function(){ applySens(btn.getAttribute('data-sens')); });
     });
-    applySens('ENTREE');
+    applySens(<?= json_encode((string)($editMvt['sens'] ?? 'ENTREE')) ?>);
   })();
   </script>
+  <?php if ($openComposer): ?>
+  <script>
+  (function(){
+    var wrap = document.getElementById('finComposerWrap');
+    if (wrap) {
+      wrap.hidden = false;
+      wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  })();
+  </script>
+  <?php endif; ?>
 <?php
 }
 
@@ -1057,7 +1422,8 @@ function adminRenderFinanceDossiers(PDO $db): void
     $selected = $selectedId > 0 ? financeGetDossier($db, $selectedId) : null;
     $edit = $editId > 0 ? financeGetDossier($db, $editId) : null;
     $ops = $selected ? financeListDossierMouvements($db, $selectedId, $filterFrom, $filterTo) : [];
-    $tot = $selected ? financeDossierTotals($db, $selectedId, $filterFrom, $filterTo) : null;
+    // KPIs dossier = solde réel cumulé (toutes dates), pas limité au filtre période
+    $tot = $selected ? financeDossierTotals($db, $selectedId) : null;
     $msg = (string)($_GET['msg'] ?? '');
     $viewActBlock = null;
     if ($viewActId > 0) {
@@ -1078,11 +1444,11 @@ function adminRenderFinanceDossiers(PDO $db): void
     ], static fn($v) => $v !== null && $v !== ''));
 ?>
   <?php if ($msg === 'saved'): ?>
-  <div class="admin-alert ok">Dossier enregistré.</div>
+  <div class="admin-alert ok" id="finSoldesFlash">Dossier enregistré.</div>
   <?php elseif ($msg === 'encaissement'): ?>
-  <div class="admin-alert ok">Encaissement enregistré — entrée créée automatiquement en caisse.</div>
+  <div class="admin-alert ok" id="finSoldesFlash">Encaissement enregistré — soldes caisse et dossier mis à jour.</div>
   <?php elseif ($msg === 'achat'): ?>
-  <div class="admin-alert ok">Achat enregistré — sortie créée automatiquement en caisse.</div>
+  <div class="admin-alert ok" id="finSoldesFlash">Achat enregistré — soldes caisse et dossier mis à jour.</div>
   <?php endif; ?>
 
   <div class="admin-card">
@@ -1246,15 +1612,25 @@ function adminRenderFinanceDossiers(PDO $db): void
   </div>
   <?php endif; ?>
 
+  <?php
+    $openDossierForm = (bool)$edit;
+    adminFinanceSaisieBar([
+        ['id' => 'finSaisieDossier', 'label' => $edit ? 'Modifier le dossier' : 'Nouveau dossier', 'open' => $openDossierForm],
+    ], 'Liste et soldes en priorité — saisie à la demande');
+    adminFinanceSaisiePanelStart('finSaisieDossier', $openDossierForm);
+  ?>
   <div class="admin-card">
     <div class="admin-card-head">
       <div>
         <h2><?= $edit ? 'Modifier le dossier' : 'Nouveau dossier / installation' ?></h2>
         <p>Obligatoire : rattacher à une activité pour suivre les coûts</p>
       </div>
-      <?php if ($edit): ?>
-      <a href="?tab=finance_dossiers" class="btn btn-ghost btn-sm">Annuler</a>
-      <?php endif; ?>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <?= adminFinanceSaisieHideBtn('finSaisieDossier') ?>
+        <?php if ($edit): ?>
+        <a href="?tab=finance_dossiers" class="btn btn-ghost btn-sm">Annuler</a>
+        <?php endif; ?>
+      </div>
     </div>
     <div class="admin-card-body">
       <form method="post" class="admin-form">
@@ -1319,10 +1695,11 @@ function adminRenderFinanceDossiers(PDO $db): void
       </form>
     </div>
   </div>
+  <?php adminFinanceSaisiePanelEnd(); ?>
 
   <div class="admin-card">
     <div class="admin-card-head">
-      <div><h2>Liste des dossiers</h2><p>Solde = encaissé − achats (coût du dossier) sur la période filtrée</p></div>
+      <div><h2>Liste des dossiers</h2><p>Solde = encaissé − achats (coût du dossier)</p></div>
       <form method="post" style="display:inline"><?= siteCsrfField() ?>
         <input type="hidden" name="action" value="fin_dossier_report_pdf" />
         <input type="hidden" name="kind" value="synthese" />
@@ -1449,16 +1826,28 @@ function adminRenderFinanceDossiers(PDO $db): void
       <?php endif; ?>
 
       <?php if ($dossierOpen): ?>
+      <?php
+        $openEnc = ($msg === 'encaissement');
+        $openAchat = ($msg === 'achat');
+        adminFinanceSaisieBar([
+            ['id' => 'finSaisieEnc', 'label' => 'Encaissement client', 'open' => $openEnc, 'class' => 'btn btn-primary btn-sm'],
+            ['id' => 'finSaisieAchat', 'label' => 'Achat / dépense', 'open' => $openAchat, 'class' => 'btn btn-ghost btn-sm'],
+        ], 'Mouvements du dossier — saisie à la demande');
+      ?>
       <div class="admin-grid-2" style="gap:16px;margin-bottom:20px;align-items:start">
+        <?php adminFinanceSaisiePanelStart('finSaisieEnc', $openEnc); ?>
         <div class="admin-card" style="margin:0;border:1px solid #bbf7d0;background:#f0fdf4">
           <div class="admin-card-head" style="padding:12px 14px">
             <div><h2 style="font-size:1rem;margin:0">Encaissement client</h2><p style="margin:4px 0 0">Crée une <strong>entrée</strong> en caisse automatiquement</p></div>
+            <?= adminFinanceSaisieHideBtn('finSaisieEnc') ?>
           </div>
           <div class="admin-card-body" style="padding:14px">
             <form method="post" class="admin-form">
               <?= siteCsrfField() ?>
               <input type="hidden" name="action" value="fin_dossier_encaissement" />
               <input type="hidden" name="dossier_id" value="<?= (int)$selected['id'] ?>" />
+              <input type="hidden" name="filter_from" value="<?= siteEscape($filterFrom) ?>" />
+              <input type="hidden" name="filter_to" value="<?= siteEscape($filterTo) ?>" />
               <div class="admin-field">
                 <label>Montant *</label>
                 <input type="number" step="0.01" min="0.01" name="montant" required placeholder="0,00" />
@@ -1504,16 +1893,21 @@ function adminRenderFinanceDossiers(PDO $db): void
             </form>
           </div>
         </div>
+        <?php adminFinanceSaisiePanelEnd(); ?>
 
+        <?php adminFinanceSaisiePanelStart('finSaisieAchat', $openAchat); ?>
         <div class="admin-card" style="margin:0;border:1px solid #fecaca;background:#fff1f2">
           <div class="admin-card-head" style="padding:12px 14px">
             <div><h2 style="font-size:1rem;margin:0">Achat / dépense</h2><p style="margin:4px 0 0">Crée une <strong>sortie</strong> en caisse — quoi, combien, qui, pourquoi</p></div>
+            <?= adminFinanceSaisieHideBtn('finSaisieAchat') ?>
           </div>
           <div class="admin-card-body" style="padding:14px">
             <form method="post" class="admin-form">
               <?= siteCsrfField() ?>
               <input type="hidden" name="action" value="fin_dossier_achat" />
               <input type="hidden" name="dossier_id" value="<?= (int)$selected['id'] ?>" />
+              <input type="hidden" name="filter_from" value="<?= siteEscape($filterFrom) ?>" />
+              <input type="hidden" name="filter_to" value="<?= siteEscape($filterTo) ?>" />
               <div class="admin-field">
                 <label>Quoi * (article / matériel)</label>
                 <input name="quoi" required maxlength="255" placeholder="Ex. 4 caméras Dahua 4MP + NVR" />
@@ -1563,6 +1957,7 @@ function adminRenderFinanceDossiers(PDO $db): void
             </form>
           </div>
         </div>
+        <?php adminFinanceSaisiePanelEnd(); ?>
       </div>
       <?php else: ?>
       <div class="admin-alert" style="margin-bottom:14px">Dossier terminé ou annulé — rouvez-le pour saisir un encaissement ou un achat.</div>
@@ -1660,13 +2055,15 @@ function adminRenderFinancePlan(PDO $db): void
   </div>
 
   <?php if ($isDir && !$closed): ?>
+  <?php
+    adminFinanceSaisieBar([
+        ['id' => 'finSaisiePlan', 'label' => 'Ajouter une tâche'],
+    ], 'Liste des tâches en priorité — saisie à la demande');
+    adminFinanceSaisiePanelStart('finSaisiePlan', false);
+  ?>
   <div class="admin-card">
     <div class="admin-card-head"><div><h2>Ajouter une tâche</h2><p>Un ou plusieurs agents — notification à la création, rappel chaque jour tant qu’elle n’est pas terminée</p></div>
-      <form method="post" style="display:inline"><?= siteCsrfField() ?>
-        <input type="hidden" name="action" value="fin_plan_week_close" />
-        <input type="hidden" name="week_start" value="<?= siteEscape($week) ?>" />
-        <button class="btn btn-ghost btn-sm" onclick="return confirm('Clôturer cette semaine ?')">Clôturer la semaine</button>
-      </form>
+      <?= adminFinanceSaisieHideBtn('finSaisiePlan') ?>
     </div>
     <div class="admin-card-body">
       <form method="post" class="admin-form admin-form-wide">
@@ -1706,10 +2103,19 @@ function adminRenderFinancePlan(PDO $db): void
       </form>
     </div>
   </div>
+  <?php adminFinanceSaisiePanelEnd(); ?>
   <?php endif; ?>
 
   <div class="admin-card">
-    <div class="admin-card-head"><div><h2><?= $isDir ? 'Tâches de la semaine' : 'Mes tâches' ?></h2></div></div>
+    <div class="admin-card-head"><div><h2><?= $isDir ? 'Tâches de la semaine' : 'Mes tâches' ?></h2></div>
+      <?php if ($isDir && !$closed): ?>
+      <form method="post" style="display:inline"><?= siteCsrfField() ?>
+        <input type="hidden" name="action" value="fin_plan_week_close" />
+        <input type="hidden" name="week_start" value="<?= siteEscape($week) ?>" />
+        <button class="btn btn-ghost btn-sm" onclick="return confirm('Clôturer cette semaine ?')">Clôturer la semaine</button>
+      </form>
+      <?php endif; ?>
+    </div>
     <div class="admin-card-body flush">
       <table class="admin-table">
         <thead><tr><th>Tâche</th><?php if ($isDir): ?><th>Agents</th><?php endif; ?><th>Jour</th><th>Statut</th><th>Réalisation</th></tr></thead>
@@ -1889,9 +2295,19 @@ function adminRenderFinanceTreasury(PDO $db): void
     $situation = financeSituationEntreprise($db, $week, $we);
     $taxes = $db->query('SELECT * FROM t_fin_tax_deadlines ORDER BY date_echeance DESC LIMIT 40')->fetchAll(PDO::FETCH_ASSOC);
 ?>
+  <?php
+    adminFinanceSaisieBar([
+        ['id' => 'finSaisieTreasury', 'label' => 'Saisir la trésorerie'],
+        ['id' => 'finSaisieTax', 'label' => 'Ajouter une échéance fiscale', 'class' => 'btn btn-ghost btn-sm'],
+    ], 'Indicateurs et situation en priorité — saisie à la demande');
+    adminFinanceSaisiePanelStart('finSaisieTreasury', false);
+  ?>
   <div class="admin-card">
     <div class="admin-card-head"><div><h2>Fiche trésorerie hebdo</h2><p><?= siteEscape($week) ?> → <?= siteEscape($we) ?></p></div>
-      <?= adminFinancePdfButton('treasury', ['week' => $week]) ?>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <?= adminFinanceSaisieHideBtn('finSaisieTreasury') ?>
+        <?= adminFinancePdfButton('treasury', ['week' => $week]) ?>
+      </div>
     </div>
     <div class="admin-card-body">
       <form method="post" class="admin-form">
@@ -1907,7 +2323,17 @@ function adminRenderFinanceTreasury(PDO $db): void
         </div>
         <button class="btn btn-primary">Enregistrer</button>
       </form>
-      <div class="admin-stats" style="margin-top:16px">
+    </div>
+  </div>
+  <?php adminFinanceSaisiePanelEnd(); ?>
+
+  <div class="admin-card">
+    <div class="admin-card-head">
+      <div><h2>Synthèse semaine</h2><p><?= siteEscape($week) ?> → <?= siteEscape($we) ?></p></div>
+      <?= adminFinancePdfButton('treasury', ['week' => $week]) ?>
+    </div>
+    <div class="admin-card-body">
+      <div class="admin-stats">
         <div class="admin-stat"><div><div class="stat-val"><?= siteEscape(financeMoney($totals['USD']['entrees'])) ?></div><div class="stat-lbl">Encaissements caisse USD</div></div></div>
         <div class="admin-stat"><div><div class="stat-val"><?= siteEscape(financeMoney($totals['USD']['sorties'])) ?></div><div class="stat-lbl">Décaissements caisse USD</div></div></div>
         <div class="admin-stat"><div><div class="stat-val"><?= siteEscape(financeMoney((float)$forecast[30])) ?></div><div class="stat-lbl">Prévision 30 j</div></div></div>
@@ -1920,6 +2346,8 @@ function adminRenderFinanceTreasury(PDO $db): void
   <div class="admin-card">
     <div class="admin-card-head"><div><h2>Échéances fiscales</h2></div></div>
     <div class="admin-card-body">
+      <?php adminFinanceSaisiePanelStart('finSaisieTax', false); ?>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><?= adminFinanceSaisieHideBtn('finSaisieTax') ?></div>
       <form method="post" class="admin-form" style="margin-bottom:16px">
         <?= siteCsrfField() ?><input type="hidden" name="action" value="fin_tax_save" />
         <div class="admin-grid-2">
@@ -1930,6 +2358,7 @@ function adminRenderFinanceTreasury(PDO $db): void
         </div>
         <button class="btn btn-primary btn-sm">Ajouter</button>
       </form>
+      <?php adminFinanceSaisiePanelEnd(); ?>
       <table class="admin-table">
         <thead><tr><th>Libellé</th><th>Date</th><th>Montant</th><th>Statut</th><th></th></tr></thead>
         <tbody>
@@ -1979,6 +2408,11 @@ function adminRenderFinanceBudget(PDO $db): void
       </div>
     </div>
     <div class="admin-card-body">
+      <?php
+        adminFinanceSaisieBar([['id' => 'finSaisieBudget', 'label' => 'Ajouter une ligne']], 'Tableau budgétaire en priorité');
+        adminFinanceSaisiePanelStart('finSaisieBudget', false);
+      ?>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><?= adminFinanceSaisieHideBtn('finSaisieBudget') ?></div>
       <form method="post" class="admin-form" style="margin-bottom:16px">
         <?= siteCsrfField() ?><input type="hidden" name="action" value="fin_budget_save" />
         <input type="hidden" name="annee" value="<?= $year ?>" />
@@ -1990,6 +2424,7 @@ function adminRenderFinanceBudget(PDO $db): void
         </div>
         <button class="btn btn-primary btn-sm">Ajouter ligne</button>
       </form>
+      <?php adminFinanceSaisiePanelEnd(); ?>
       <table class="admin-table">
         <thead><tr><th>Activité</th><th>Nature</th><th>Type</th><th>Prévu</th><th>Réalisé</th><th>Écart</th><th></th></tr></thead>
         <tbody>
@@ -2033,6 +2468,11 @@ function adminRenderFinanceCosts(PDO $db): void
       <?= adminFinancePdfButton('costs') ?>
     </div>
     <div class="admin-card-body">
+      <?php
+        adminFinanceSaisieBar([['id' => 'finSaisieCost', 'label' => 'Ajouter un poste']], 'Catalogue en priorité — saisie à la demande');
+        adminFinanceSaisiePanelStart('finSaisieCost', false);
+      ?>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><?= adminFinanceSaisieHideBtn('finSaisieCost') ?></div>
       <form method="post" class="admin-form" style="margin-bottom:16px">
         <?= siteCsrfField() ?><input type="hidden" name="action" value="fin_cost_save" />
         <div class="admin-grid-2">
@@ -2045,6 +2485,7 @@ function adminRenderFinanceCosts(PDO $db): void
         </div>
         <button class="btn btn-primary btn-sm">Ajouter</button>
       </form>
+      <?php adminFinanceSaisiePanelEnd(); ?>
       <table class="admin-table">
         <thead><tr><th>Poste</th><th>Type</th><th>Mensuel</th><th>Activité</th><th>Actif</th><th></th></tr></thead>
         <tbody>
@@ -2279,7 +2720,17 @@ function adminRenderFinancePricing(PDO $db): void
         </tbody>
       </table>
       <hr style="margin:20px 0" />
-      <h3 style="font-size:1rem">Saisir dépense d'acquisition</h3>
+      <?php
+        adminFinanceSaisieBar([
+            ['id' => 'finSaisieAcq', 'label' => 'Dépense d\'acquisition'],
+            ['id' => 'finSaisieReview', 'label' => 'Notes de revue', 'class' => 'btn btn-ghost btn-sm'],
+        ], 'Indicateurs et tarifs en priorité');
+        adminFinanceSaisiePanelStart('finSaisieAcq', false);
+      ?>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+        <h3 style="font-size:1rem;margin:0">Saisir dépense d'acquisition</h3>
+        <?= adminFinanceSaisieHideBtn('finSaisieAcq') ?>
+      </div>
       <form method="post" class="admin-form" style="margin-bottom:16px">
         <?= siteCsrfField() ?><input type="hidden" name="action" value="fin_acq_save" />
         <div class="admin-grid-2">
@@ -2289,12 +2740,18 @@ function adminRenderFinancePricing(PDO $db): void
         </div>
         <button class="btn btn-ghost btn-sm">Ajouter</button>
       </form>
-      <h3 style="font-size:1rem">Notes de revue</h3>
+      <?php adminFinanceSaisiePanelEnd(); ?>
+      <?php adminFinanceSaisiePanelStart('finSaisieReview', false); ?>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+        <h3 style="font-size:1rem;margin:0">Notes de revue</h3>
+        <?= adminFinanceSaisieHideBtn('finSaisieReview') ?>
+      </div>
       <form method="post" class="admin-form">
         <?= siteCsrfField() ?><input type="hidden" name="action" value="fin_pricing_review_save" />
         <div class="admin-field"><textarea name="notes" rows="3" required placeholder="Décisions tarifaires…"></textarea></div>
         <button class="btn btn-primary btn-sm">Enregistrer la revue</button>
       </form>
+      <?php adminFinanceSaisiePanelEnd(); ?>
       <ul style="margin-top:12px">
         <?php foreach ($reviews as $r): ?>
         <li><strong><?= siteEscape($r['reviewed_at']) ?></strong> (<?= siteEscape((string)($r['author'] ?? '')) ?>) — <?= siteEscape($r['notes']) ?></li>

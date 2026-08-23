@@ -336,6 +336,60 @@ function siteModuleDetailsCatalog(): array
                 'Lien ventes / caisse',
             ],
         ],
+        'Production industrielle' => [
+            'code' => 'production',
+            'summary' => 'Ordres de fabrication, matières premières et coûts atelier.',
+            'description' => 'Pilotez la production : conversions matières premières → produits finis, lots, coûts et sorties vers stocks et facturation.',
+            'how_it_works' => 'Vous définissez les recettes / nomenclatures, lancez des ordres de production, suivez consommations MP et sorties PF. Les stocks et marges se mettent à jour automatiquement.',
+            'utility' => 'Maîtrise les coûts de production et la traçabilité lot par lot.',
+            'scope' => [
+                'Ordres et lots de production',
+                'Matières premières et produits finis',
+                'Coûts atelier et conversions',
+                'Lien stocks et ventes',
+            ],
+            'details' => [
+                'Adapté usines, transformation agro et ateliers',
+                'Historique par campagne / lot',
+                'Fonctionne offline-first',
+            ],
+        ],
+        'Analyse & contrôle' => [
+            'code' => 'analyse_controle',
+            'summary' => 'Tableaux de bord, marges, logistique et pilotage avancé.',
+            'description' => 'Module transversal de pilotage : KPIs ventes, marges, performance vendeurs, logistique import et tableaux de bord analytiques.',
+            'how_it_works' => 'Les données caisse, stocks et facturation alimentent des vues consolidées. Vous filtrez par site, période et module pour décider rapidement.',
+            'utility' => 'Donne une vision direction sans ressaisie Excel.',
+            'scope' => [
+                'Dashboard analytique multi-modules',
+                'Marges et performance commerciale',
+                'Suivi logistique et import',
+                'Rapports par site et période',
+            ],
+            'details' => [
+                'Complète le dashboard universel',
+                'Exports pour direction et bailleurs',
+                'Alertes et tendances',
+            ],
+        ],
+        'Projets & financements' => [
+            'code' => 'projets',
+            'summary' => 'Projets ONG, budgets, activités et rapports bailleurs.',
+            'description' => 'Module pour ONG, ASBL et institutions : suivi de projets, lignes budgétaires, dépenses et rapports d’activité.',
+            'how_it_works' => 'Chaque projet regroupe budget, activités et dépenses. Les opérations caisse / besoins / compta se rattachent au projet pour un reporting conforme aux exigences bailleurs.',
+            'utility' => 'Structure la gestion de projets financés et facilite les audits.',
+            'scope' => [
+                'Fiches projets et financements',
+                'Suivi budgétaire prévu / réalisé',
+                'Activités et indicateurs',
+                'Rapports ONG / bailleurs',
+            ],
+            'details' => [
+                'Adapté ONG, ASBL et programmes',
+                'Lien expressions de besoins et compta OHADA',
+                'Multi-sites et consolidation',
+            ],
+        ],
     ];
 }
 
@@ -351,7 +405,7 @@ function siteEnrichModuleItem(array $m): array
         'tontine' => '🔄', 'stocks' => '📦', 'besoins' => '📝', 'exportations' => '🚢',
         'depot_relais' => '🥤', 'personnel' => '👷', 'scolaire' => '🏫', 'hotel' => '🏨',
         'apartments' => '🏢', 'salle_fetes' => '🎉', 'pos_restaurant' => '🍽️', 'vehicules' => '🚗',
-        'marketeur' => '📢', 'super_agent' => '⭐',
+        'marketeur' => '📢', 'super_agent' => '⭐', 'production' => '🏭', 'analyse_controle' => '📊', 'projets' => '🌍',
     ];
     $nameDefaults = [
         'caisse' => 'Caisse', 'comptabilite' => 'Comptabilité', 'facturation' => 'Facturation',
@@ -360,14 +414,15 @@ function siteEnrichModuleItem(array $m): array
         'depot_relais' => 'Dépôt Relais', 'personnel' => 'Personnel & paie', 'scolaire' => 'Gestion école',
         'hotel' => 'Hôtel', 'apartments' => 'Appartements', 'salle_fetes' => 'Salle de fêtes',
         'pos_restaurant' => 'POS Restaurant', 'vehicules' => 'Véhicules', 'marketeur' => 'Marketeur',
-        'super_agent' => 'Super Agent',
+        'super_agent' => 'Super Agent', 'production' => 'Production industrielle',
+        'analyse_controle' => 'Analyse & contrôle', 'projets' => 'Projets & financements',
     ];
     $catDefaults = [
         'caisse' => 'Finance', 'comptabilite' => 'Finance', 'facturation' => 'Finance', 'clientele' => 'Finance',
         'tontine' => 'Finance', 'stocks' => 'Opérations', 'besoins' => 'Opérations', 'exportations' => 'Opérations',
         'depot_relais' => 'Opérations', 'personnel' => 'RH', 'scolaire' => 'Métier', 'hotel' => 'Métier',
         'apartments' => 'Métier', 'salle_fetes' => 'Métier', 'pos_restaurant' => 'Métier', 'vehicules' => 'Métier',
-        'marketeur' => 'Métier', 'super_agent' => 'Métier',
+        'marketeur' => 'Métier', 'super_agent' => 'Métier', 'production' => 'Opérations', 'analyse_controle' => 'Pilotage', 'projets' => 'Métier',
     ];
 
     $seed = null;

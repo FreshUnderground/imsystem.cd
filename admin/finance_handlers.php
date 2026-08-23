@@ -9,7 +9,7 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
     financeEnsureTables($db);
 
     $financeActions = [
-        'fin_caisse_save', 'fin_caisse_cancel', 'fin_caisse_receipt_pdf', 'fin_caisse_report_pdf',
+        'fin_caisse_save', 'fin_caisse_update', 'fin_caisse_cancel', 'fin_caisse_receipt_pdf', 'fin_caisse_report_pdf',
         'fin_caisse_close_day', 'fin_caisse_reopen_day',
         'fin_dossier_save', 'fin_dossier_status', 'fin_dossier_encaissement', 'fin_dossier_achat',
         'fin_dossier_report_pdf',
@@ -34,9 +34,14 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
         if (!adminCan('finance_caisse') && !adminCan('finance')) {
             throw new RuntimeException('Accès refusé.');
         }
+        $dateOps = (string)($_POST['date_ops'] ?? date('Y-m-d'));
+        $filterFrom = trim((string)($_POST['filter_from'] ?? ''));
+        $filterTo = trim((string)($_POST['filter_to'] ?? ''));
+        $filterDevise = trim((string)($_POST['filter_devise'] ?? ''));
+        $filterSearch = trim((string)($_POST['filter_q'] ?? ''));
         $created = financeCreateCaisseMovement($db, [
             'sens' => (string)($_POST['sens'] ?? 'ENTREE'),
-            'date_ops' => (string)($_POST['date_ops'] ?? date('Y-m-d')),
+            'date_ops' => $dateOps,
             'montant' => (float)str_replace(',', '.', (string)($_POST['montant'] ?? '0')),
             'devise' => (string)($_POST['devise'] ?? 'USD'),
             'taux_change' => $_POST['taux_change'] ?? null,
@@ -45,20 +50,76 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
             'mode_paiement' => (string)($_POST['mode_paiement'] ?? 'especes'),
             'tiers' => (string)($_POST['tiers'] ?? ''),
             'libelle' => (string)($_POST['libelle'] ?? ''),
+            'notes' => (string)($_POST['notes'] ?? ''),
             'dossier_id' => (int)($_POST['dossier_id'] ?? 0),
             'created_by' => $uid,
         ]);
         $print = !empty($_POST['print_receipt']);
-        $qs = $print
-            ? ['msg' => 'saved', 'receipt_id' => $created['id'], 'print' => 1]
-            : ['msg' => 'saved', 'receipt_id' => $created['id']];
+        $qs = [
+            'msg' => 'saved',
+            'receipt_id' => $created['id'],
+            'from' => $filterFrom !== '' ? $filterFrom : $dateOps,
+            'to' => $filterTo !== '' ? $filterTo : $dateOps,
+        ];
+        if ($print) {
+            $qs['print'] = 1;
+        }
         $dosId = (int)($_POST['dossier_id'] ?? 0);
         if ($dosId > 0) {
             $qs['dossier_id'] = $dosId;
         }
+        if ($filterDevise !== '') {
+            $qs['devise'] = $filterDevise;
+        }
+        if ($filterSearch !== '') {
+            $qs['q'] = $filterSearch;
+        }
         return [
             'tab' => 'finance_caisse',
-            'qs' => $qs,
+            'qs' => financeRedirectQs($qs, $dateOps),
+        ];
+    }
+
+    if ($action === 'fin_caisse_update') {
+        if (!adminCan('finance_caisse') && !adminCan('finance')) {
+            throw new RuntimeException('Accès refusé.');
+        }
+        $id = (int)($_POST['id'] ?? 0);
+        $dateOps = (string)($_POST['date_ops'] ?? date('Y-m-d'));
+        $filterFrom = trim((string)($_POST['filter_from'] ?? ''));
+        $filterTo = trim((string)($_POST['filter_to'] ?? ''));
+        $filterDevise = trim((string)($_POST['filter_devise'] ?? ''));
+        $filterSearch = trim((string)($_POST['filter_q'] ?? ''));
+        $ownOnly = !adminCan('finance') && adminHasRole('caissier');
+        $updated = financeUpdateCaisseMovement($db, $id, [
+            'sens' => (string)($_POST['sens'] ?? 'ENTREE'),
+            'date_ops' => $dateOps,
+            'montant' => (float)str_replace(',', '.', (string)($_POST['montant'] ?? '0')),
+            'devise' => (string)($_POST['devise'] ?? 'USD'),
+            'taux_change' => $_POST['taux_change'] ?? null,
+            'activity_id' => (int)($_POST['activity_id'] ?? 0),
+            'activity_autre' => (string)($_POST['activity_autre'] ?? ''),
+            'mode_paiement' => (string)($_POST['mode_paiement'] ?? 'especes'),
+            'tiers' => (string)($_POST['tiers'] ?? ''),
+            'libelle' => (string)($_POST['libelle'] ?? ''),
+            'notes' => (string)($_POST['notes'] ?? ''),
+            'dossier_id' => (int)($_POST['dossier_id'] ?? 0),
+        ], $uid, $ownOnly);
+        $qs = [
+            'msg' => 'updated',
+            'receipt_id' => $updated['id'],
+            'from' => $filterFrom !== '' ? $filterFrom : $dateOps,
+            'to' => $filterTo !== '' ? $filterTo : $dateOps,
+        ];
+        if ($filterDevise !== '') {
+            $qs['devise'] = $filterDevise;
+        }
+        if ($filterSearch !== '') {
+            $qs['q'] = $filterSearch;
+        }
+        return [
+            'tab' => 'finance_caisse',
+            'qs' => financeRedirectQs($qs, $dateOps),
         ];
     }
 
@@ -68,8 +129,21 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
         }
         $id = (int)($_POST['id'] ?? 0);
         $ownOnly = !adminCan('finance') && adminHasRole('caissier');
+        $mvt = financeGetCaisse($db, $id);
         financeCancelCaisse($db, $id, $uid, $ownOnly);
-        return ['tab' => 'finance_caisse', 'qs' => ['msg' => 'cancelled']];
+        $dateOps = (string)($mvt['date_ops'] ?? date('Y-m-d'));
+        $filterDevise = trim((string)($_POST['filter_devise'] ?? ''));
+        $filterSearch = trim((string)($_POST['filter_q'] ?? ''));
+        return [
+            'tab' => 'finance_caisse',
+            'qs' => financeRedirectQs(array_filter([
+                'msg' => 'cancelled',
+                'from' => trim((string)($_POST['filter_from'] ?? $dateOps)),
+                'to' => trim((string)($_POST['filter_to'] ?? $dateOps)),
+                'devise' => $filterDevise !== '' ? $filterDevise : null,
+                'q' => $filterSearch !== '' ? $filterSearch : null,
+            ], static fn($v) => $v !== null && $v !== ''), $dateOps),
+        ];
     }
 
     if ($action === 'fin_caisse_receipt_pdf') {
@@ -107,9 +181,10 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
         }
         $rows = financeListCaisse($db, $from, $to);
         $totals = financeCaisseTotals($db, $from, $to);
+        $report = financeCaisseReport($db, $from);
         $situation = financeSituationEntreprise($db, $from, $to);
         $opName = (string)($user['name'] ?? '');
-        pdfExportCaisseReport($from, $to, $rows, $totals, $opName, $situation);
+        pdfExportCaisseReport($from, $to, $rows, $totals, $opName, $situation, $report);
         exit;
     }
 
@@ -127,22 +202,27 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
         if (!isset($_POST['comptage_usd']) || !isset($_POST['comptage_cdf']) || trim((string)$_POST['comptage_usd']) === '' || trim((string)$_POST['comptage_cdf']) === '') {
             throw new RuntimeException('Comptez et saisissez l\'argent réel en caisse (USD et CDF) avant de clôturer.');
         }
-        $closed = financeCloseDay($db, $dateOps, $uid, [
+        financeCloseDay($db, $dateOps, $uid, [
             'fond_usd' => $parseAmt('fond_usd'),
             'fond_cdf' => $parseAmt('fond_cdf'),
             'comptage_usd' => $parseAmt('comptage_usd'),
             'comptage_cdf' => $parseAmt('comptage_cdf'),
             'notes' => trim((string)($_POST['notes'] ?? '')),
         ]);
-        $ecartUsd = (float)($closed['ecart_usd'] ?? 0);
-        $ecartCdf = (float)($closed['ecart_cdf'] ?? 0);
+        $ecartUsd = 0.0;
+        $ecartCdf = 0.0;
+        $closed = financeGetCloture($db, $dateOps);
+        if ($closed) {
+            $ecartUsd = (float)($closed['ecart_usd'] ?? 0);
+            $ecartCdf = (float)($closed['ecart_cdf'] ?? 0);
+        }
         $msg = 'day_closed';
         if (abs($ecartUsd) > 0.009 || abs($ecartCdf) > 0.009) {
             $msg = 'day_closed_ecart';
         }
         return [
             'tab' => 'finance_caisse',
-            'qs' => ['msg' => $msg, 'from' => $dateOps, 'to' => $dateOps],
+            'qs' => financeRedirectQs(['msg' => $msg, 'from' => $dateOps, 'to' => $dateOps], $dateOps),
         ];
     }
 
@@ -157,7 +237,7 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
         financeReopenDay($db, $dateOps, $uid);
         return [
             'tab' => 'finance_caisse',
-            'qs' => ['msg' => 'day_reopened', 'from' => $dateOps, 'to' => $dateOps],
+            'qs' => financeRedirectQs(['msg' => 'day_reopened', 'from' => $dateOps, 'to' => $dateOps], $dateOps),
         ];
     }
 
@@ -178,7 +258,7 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
         ], $uid);
         return [
             'tab' => 'finance_dossiers',
-            'qs' => ['msg' => 'saved', 'id' => $saved['id']],
+            'qs' => financeRedirectQs(['msg' => 'saved', 'id' => $saved['id']]),
         ];
     }
 
@@ -198,7 +278,7 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
         financeSaveDossier($db, array_merge($dos, ['statut' => $statut]), $uid);
         return [
             'tab' => 'finance_dossiers',
-            'qs' => ['msg' => 'saved', 'id' => $id],
+            'qs' => financeRedirectQs(['msg' => 'saved', 'id' => $id]),
         ];
     }
 
@@ -207,10 +287,11 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
             throw new RuntimeException('Accès refusé.');
         }
         $dossierId = (int)($_POST['dossier_id'] ?? 0);
+        $dateOps = (string)($_POST['date_ops'] ?? date('Y-m-d'));
         $created = financeDossierEncaissement($db, $dossierId, [
             'montant' => (float)str_replace(',', '.', (string)($_POST['montant'] ?? '0')),
             'devise' => (string)($_POST['devise'] ?? 'USD'),
-            'date_ops' => (string)($_POST['date_ops'] ?? date('Y-m-d')),
+            'date_ops' => $dateOps,
             'mode_paiement' => (string)($_POST['mode_paiement'] ?? 'especes'),
             'activity_id' => (int)($_POST['activity_id'] ?? 0),
             'tiers' => (string)($_POST['tiers'] ?? ''),
@@ -219,7 +300,14 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
         ], $uid);
         return [
             'tab' => 'finance_dossiers',
-            'qs' => ['msg' => 'encaissement', 'id' => $dossierId, 'receipt_id' => $created['id']],
+            'qs' => financeRedirectQs([
+                'msg' => 'encaissement',
+                'id' => $dossierId,
+                'receipt_id' => $created['id'],
+                'statut' => 'tous',
+                'from' => trim((string)($_POST['filter_from'] ?? date('Y-m-01'))),
+                'to' => trim((string)($_POST['filter_to'] ?? date('Y-m-d'))),
+            ], $dateOps),
         ];
     }
 
@@ -228,19 +316,27 @@ function adminHandleFinanceAction(PDO $db, string $action): ?array
             throw new RuntimeException('Accès refusé.');
         }
         $dossierId = (int)($_POST['dossier_id'] ?? 0);
+        $dateOps = (string)($_POST['date_ops'] ?? date('Y-m-d'));
         $created = financeDossierAchat($db, $dossierId, [
             'quoi' => (string)($_POST['quoi'] ?? ''),
             'qui' => (string)($_POST['qui'] ?? ''),
             'pourquoi' => (string)($_POST['pourquoi'] ?? ''),
             'montant' => (float)str_replace(',', '.', (string)($_POST['montant'] ?? '0')),
             'devise' => (string)($_POST['devise'] ?? 'USD'),
-            'date_ops' => (string)($_POST['date_ops'] ?? date('Y-m-d')),
+            'date_ops' => $dateOps,
             'mode_paiement' => (string)($_POST['mode_paiement'] ?? 'especes'),
             'activity_id' => (int)($_POST['activity_id'] ?? 0),
         ], $uid);
         return [
             'tab' => 'finance_dossiers',
-            'qs' => ['msg' => 'achat', 'id' => $dossierId, 'receipt_id' => $created['id']],
+            'qs' => financeRedirectQs([
+                'msg' => 'achat',
+                'id' => $dossierId,
+                'receipt_id' => $created['id'],
+                'statut' => 'tous',
+                'from' => trim((string)($_POST['filter_from'] ?? date('Y-m-01'))),
+                'to' => trim((string)($_POST['filter_to'] ?? date('Y-m-d'))),
+            ], $dateOps),
         ];
     }
 

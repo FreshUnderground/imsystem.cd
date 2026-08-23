@@ -611,7 +611,7 @@ function crmAuthAppRequest(PDO $db, array $data): array
             $stmt->execute([$licenceKey]);
             $lic = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
         }
-        if ($lic && in_array(($lic['status'] ?? ''), ['active', 'expired'], true)) {
+        if ($lic && ($lic['status'] ?? '') === 'active') {
             $licenceId = (int)$lic['id'];
             $authOk = true;
         }

@@ -225,6 +225,8 @@ if (adminLoggedIn() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
         $finResult = adminHandleFinanceAction($db, $action);
         if ($finResult !== null) {
             $qs = array_merge(['tab' => $finResult['tab']], $finResult['qs'] ?? []);
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
             header('Location: index.php?' . http_build_query($qs));
             exit;
         }
@@ -246,6 +248,11 @@ if (adminLoggedIn() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ac
 }
 
 $tab = $_GET['tab'] ?? 'dashboard';
+if (str_starts_with((string)$tab, 'finance_')) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+}
 $clients = [];
 $trustedClients = [];
 $messages = [];

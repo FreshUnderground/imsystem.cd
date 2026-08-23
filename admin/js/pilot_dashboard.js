@@ -346,7 +346,7 @@
     if (!caisse) {
       if (balBox) {
         var hint = (data.config && data.config.caisse_ok === false)
-          ? 'Livre / sorties indisponibles — déployer get_caisse_rapport.php sur l’API ERP (investee-group/real_db_apis).'
+          ? 'Livre / sorties indisponibles — déployer get_caisse_rapport.php sur api.imsystem.cd/real_db_apis.'
           : 'Livre / sorties indisponibles — déployer get_caisse_rapport.php sur l’API ERP.';
         balBox.innerHTML = '<div class="pilot-empty">' + hint + '</div>';
       }

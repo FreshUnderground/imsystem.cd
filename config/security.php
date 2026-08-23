@@ -224,3 +224,31 @@ function siteJsonError(string $message, int $code = 500): void
     echo json_encode(['success' => false, 'message' => $message], JSON_UNESCAPED_UNICODE);
     exit;
 }
+
+/** Headers de sécurité (nginx/Cloudflare n'appliquent pas toujours .htaccess). */
+function siteSendSecurityHeaders(): void
+{
+    static $sent = false;
+    if ($sent || headers_sent()) {
+        return;
+    }
+    $sent = true;
+    header('X-Frame-Options: SAMEORIGIN');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
+    header(
+        "Content-Security-Policy: default-src 'self'; img-src 'self' data: https: blob:; "
+        . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        . "font-src 'self' https://fonts.gstatic.com data:; "
+        . "script-src 'self' 'unsafe-inline' https://www.youtube.com https://www.youtube-nocookie.com; "
+        . "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; "
+        . "connect-src 'self'; frame-ancestors 'self'"
+    );
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ((int)($_SERVER['SERVER_PORT'] ?? 0) === 443)
+        || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+    if ($https) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
+}

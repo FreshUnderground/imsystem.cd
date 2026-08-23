@@ -4,8 +4,7 @@
  * 1) get_app_config.php (config / urls.api_base)
  * 2) appels métier avec X-Licence-Key + X-Database-Name
  *
- * Préférence : api.imsystem.cd — fallback auto si 404/HTML
- * (aujourd’hui les .php y manquent ; investee-group.com reste opérationnel).
+ * API officielle : api.imsystem.cd/real_db_apis
  */
 require_once __DIR__ . '/env.php';
 
@@ -38,9 +37,11 @@ function erpApiCandidateBases(): array
 
     $push((string)siteEnv('ERP_API_URL', ''));
     $push((string)($cfg['api_base'] ?? ''));
-    $push((string)siteEnv('ERP_API_FALLBACK_URL', 'https://imsystem.investee-group.com/real_db_apis'));
+    $fallback = trim((string)siteEnv('ERP_API_FALLBACK_URL', ''));
+    if ($fallback !== '') {
+        $push($fallback);
+    }
     $push('https://api.imsystem.cd/real_db_apis');
-    $push('https://imsystem.investee-group.com/real_db_apis');
 
     return $list !== [] ? $list : ['https://api.imsystem.cd/real_db_apis'];
 }
@@ -240,7 +241,7 @@ function erpApiRequest(
         $status = (int)($last['status'] ?? 0);
         if (erpApiIsInfraFailure($err, $status, $raw)) {
             // 404 = endpoint manquant sur CE host — ne pas blacklister tout le host
-            // (ex. get_consultance_ops.php pas encore déployé sur investee-group)
+            // (ex. endpoint pas encore déployé sur ce host)
             if ($status !== 404) {
                 erpApiRememberDeadBase($base, $err);
             }

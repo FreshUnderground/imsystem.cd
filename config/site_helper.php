@@ -52,16 +52,16 @@ function siteSafeHref(string $url): string
     return '';
 }
 
-/** URL d'une page article dédiée.
- * Utilise article.php (fiable) : sur certains hébergeurs /article
- * est renvoyé vers l’accueil au lieu de article.php.
- */
+/** URL d'une page article dédiée. */
 function siteArticleUrl(int $id): string
 {
     if ($id <= 0) {
-        return '/#nouveautes';
+        return siteNavHref('nouveautes');
     }
-    return '/article.php?id=' . $id;
+    if (!sitePrettyUrlsEnabled()) {
+        return '/article.php?id=' . $id;
+    }
+    return '/article/' . $id;
 }
 
 /** URL absolue d’un article (partage / Open Graph). */
@@ -70,7 +70,10 @@ function siteArticleAbsoluteUrl(int $id): string
     if ($id <= 0) {
         return rtrim(siteBaseUrl(), '/') . '/#nouveautes';
     }
-    return rtrim(siteBaseUrl(), '/') . '/article.php?id=' . $id;
+    if (!sitePrettyUrlsEnabled()) {
+        return rtrim(siteBaseUrl(), '/') . '/article.php?id=' . $id;
+    }
+    return rtrim(siteBaseUrl(), '/') . '/article/' . $id;
 }
 
 /**
@@ -97,15 +100,41 @@ function siteArticleShareLinks(int $id, string $title, string $summary = ''): ar
     ];
 }
 
-/** Ancre / section vers l'accueil (fonctionne depuis article aussi). */
+/** Ancre / section — accueil, pages dédiées ou ancre cross-page. */
 function siteNavHref(string $hash): string
 {
     $hash = ltrim($hash, '#');
+    $routes = [
+        'modules' => ['page' => 'produit', 'anchor' => 'modules'],
+        'fonctionnalites' => ['page' => 'produit', 'anchor' => 'fonctionnalites'],
+        'plateformes' => ['page' => 'produit', 'anchor' => 'plateformes'],
+        'apercu' => ['page' => 'produit', 'anchor' => 'apercu'],
+        'secteurs' => ['page' => 'tarifs', 'anchor' => 'secteurs'],
+        'tarifs' => ['page' => 'tarifs', 'anchor' => 'tarifs'],
+        'comparatif' => ['page' => 'tarifs', 'anchor' => 'comparatif'],
+        'equipe' => ['page' => 'entreprise', 'anchor' => 'equipe'],
+        'temoignages' => ['page' => 'entreprise', 'anchor' => 'temoignages'],
+        'ressources' => ['page' => 'entreprise', 'anchor' => 'ressources'],
+        'faq' => ['page' => 'entreprise', 'anchor' => 'faq'],
+        'nouveautes' => ['page' => 'entreprise', 'anchor' => 'nouveautes'],
+        'clients' => ['page' => 'home', 'anchor' => 'clients'],
+    ];
+    if (isset($routes[$hash])) {
+        $r = $routes[$hash];
+        $current = (string)($GLOBALS['sitePublicPage'] ?? 'home');
+        if ($current === $r['page']) {
+            return '#' . $r['anchor'];
+        }
+        return sitePageHref($r['page'], $r['anchor']);
+    }
+    if ($hash === 'accueil' || $hash === '') {
+        return '/';
+    }
     $isHome = !empty($GLOBALS['isHomePage']);
     return $isHome ? ('#' . $hash) : ('/#' . $hash);
 }
 
-/** Chemin public sans .php (ex. demo → /demo). */
+/** Chemin public d'une page racine (ex. tarifs → /tarifs.php si rewrite indisponible). */
 function sitePublicPath(string $page): string
 {
     $page = trim($page, '/');
@@ -113,7 +142,23 @@ function sitePublicPath(string $page): string
     if ($page === '' || strcasecmp($page, 'index') === 0) {
         return '/';
     }
+    static $dedicated = ['produit', 'entreprise', 'tarifs', 'demo', 'mentions-legales', 'politique-confidentialite'];
+    if (in_array(strtolower($page), $dedicated, true) && !sitePrettyUrlsEnabled()) {
+        return '/' . $page . '.php';
+    }
     return '/' . $page;
+}
+
+/** URLs propres (/tarifs) si mod_rewrite / nginx le permet ; sinon .php en prod. */
+function sitePrettyUrlsEnabled(): bool
+{
+    static $enabled = null;
+    if ($enabled !== null) {
+        return $enabled;
+    }
+    $cfg = require __DIR__ . '/app.php';
+    $enabled = !isset($cfg['pretty_urls']) || (bool)$cfg['pretty_urls'];
+    return $enabled;
 }
 
 
@@ -127,10 +172,50 @@ function siteDemoAppUrl(): string
     return $base !== '' ? $base : 'https://app.imsystem.cd';
 }
 
-/** URL plateforme app (CTA Demander une démo / Essayer l'app). */
+/**
+ * URL app avec démarrage auto de la démo interactive (?demo=1).
+ */
+function siteTryAppUrl(): string
+{
+    $base = rtrim(siteDemoAppUrl(), '/');
+    if ($base === '' || $base === '#') {
+        return '#';
+    }
+    $sep = str_contains($base, '?') ? '&' : '?';
+    return $base . $sep . 'demo=1';
+}
+
+/** @deprecated Alias — essayer l'application (?demo=1). */
+function siteDemoLaunchUrl(): string
+{
+    return siteTryAppUrl();
+}
+
+/** Page formulaire démo / rappel conseiller. */
+function siteRequestDemoUrl(): string
+{
+    return sitePublicPath('demo');
+}
+
+/** Ancre contact (accueil) ou page démo. */
+function siteContactAnchorUrl(): string
+{
+    $isHome = !empty($GLOBALS['isHomePage']);
+    return $isHome ? '#contact' : '/#contact';
+}
+
+/** Lien page publique avec ancre optionnelle. */
+function sitePageHref(string $page, string $anchor = ''): string
+{
+    $path = sitePublicPath($page);
+    $anchor = ltrim($anchor, '#');
+    return $anchor !== '' ? ($path . '#' . $anchor) : $path;
+}
+
+/** URL plateforme app — essai direct. */
 function siteAppUrl(): string
 {
-    return siteDemoAppUrl();
+    return siteTryAppUrl();
 }
 
 /** Documentation utilisateur (URL absolue ou ancre). */
@@ -213,7 +298,86 @@ function siteDefaultResources(): array
 
 function siteIsDemoCta(string $label): bool
 {
-    return (bool) preg_match('/demo/i', $label);
+    return (bool) preg_match('/demo|essayer|try/i', $label);
+}
+
+/**
+ * JSON-LD pour SEO (Organization, SoftwareApplication, FAQPage).
+ * @return list<array<string,mixed>>
+ */
+function siteJsonLdGraph(array $app, array $site = []): array
+{
+    $base = rtrim(siteBaseUrl(), '/');
+    $graph = [];
+
+    $graph[] = [
+        '@type' => 'Organization',
+        '@id' => $base . '/#organization',
+        'name' => (string)($app['company'] ?? 'INVESTEE-GROUP'),
+        'url' => $base . '/',
+        'logo' => $base . '/' . ltrim((string)($app['logo_url'] ?? 'assets/images/logo.jpg'), '/'),
+        'email' => (string)($app['contact_email'] ?? ''),
+        'telephone' => (string)($app['contact_phone'] ?? ''),
+        'areaServed' => 'CD',
+    ];
+
+    $graph[] = [
+        '@type' => 'SoftwareApplication',
+        '@id' => $base . '/#software',
+        'name' => (string)($app['site_name'] ?? 'IM-SYSTEM'),
+        'applicationCategory' => 'BusinessApplication',
+        'operatingSystem' => 'Windows, macOS, Linux, Android, iOS, Web',
+        'offers' => [
+            '@type' => 'Offer',
+            'priceCurrency' => 'USD',
+            'description' => 'Licence pack + suivi 2 USD/mois',
+        ],
+        'publisher' => ['@id' => $base . '/#organization'],
+        'url' => (string)($app['platform_url'] ?? $base),
+    ];
+
+    $faq = $site['faq'] ?? [];
+    if (is_array($faq) && $faq !== []) {
+        $items = [];
+        foreach ($faq as $row) {
+            $q = trim((string)($row['q'] ?? ''));
+            $a = trim((string)($row['a'] ?? ''));
+            if ($q === '' || $a === '') {
+                continue;
+            }
+            $items[] = [
+                '@type' => 'Question',
+                'name' => $q,
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => $a],
+            ];
+        }
+        if ($items !== []) {
+            $graph[] = [
+                '@type' => 'FAQPage',
+                '@id' => $base . '/#faq',
+                'mainEntity' => $items,
+            ];
+        }
+    }
+
+    return $graph;
+}
+
+function siteRenderJsonLd(array $app, array $site = []): string
+{
+    $graph = siteJsonLdGraph($app, $site);
+    if ($graph === []) {
+        return '';
+    }
+    $payload = [
+        '@context' => 'https://schema.org',
+        '@graph' => $graph,
+    ];
+    $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($json === false) {
+        return '';
+    }
+    return '<script type="application/ld+json">' . $json . '</script>';
 }
 function siteBaseUrl(): string
 {

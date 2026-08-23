@@ -492,6 +492,18 @@ function adminHandleContentAction(PDO $db, string $action): ?string
         $db->prepare('DELETE FROM t_site_docs WHERE id=?')->execute([(int)$_POST['id']]);
         return 'resources';
     }
+    if ($action === 'install_full_docs') {
+        siteEnsureContentTables($db);
+        $replace = !empty($_POST['replace_all']);
+        $n = siteInstallFullDocs($db, $replace);
+        $_SESSION['admin_flash'] = [
+            'type' => 'ok',
+            'text' => $replace
+                ? "Documentation réinstallée : {$n} guides (catalogue remplacé)."
+                : "Documentation synchronisée : {$n} guides (manquants ajoutés / mis à jour).",
+        ];
+        return 'resources';
+    }
 
     if ($action === 'save_tutorial') {
         siteEnsureContentTables($db);

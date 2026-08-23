@@ -269,11 +269,19 @@
   })();
 
   document.querySelectorAll('.faq-q').forEach(function (btn) {
+    btn.setAttribute('aria-expanded', 'false');
     btn.addEventListener('click', function () {
       var item = btn.closest('.faq-item');
       var wasOpen = item.classList.contains('open');
-      document.querySelectorAll('.faq-item').forEach(function (i) { i.classList.remove('open'); });
-      if (!wasOpen) item.classList.add('open');
+      document.querySelectorAll('.faq-item').forEach(function (i) {
+        i.classList.remove('open');
+        var q = i.querySelector('.faq-q');
+        if (q) q.setAttribute('aria-expanded', 'false');
+      });
+      if (!wasOpen) {
+        item.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+      }
     });
   });
 
@@ -312,7 +320,7 @@
       var orig = btn.textContent;
       btn.disabled = true;
       btn.textContent = 'Envoi en cours...';
-      fetch('api/contact.php', { method: 'POST', body: new FormData(contactForm) })
+      fetch('/api/contact.php', { method: 'POST', body: new FormData(contactForm) })
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (alertBox) {
@@ -344,9 +352,9 @@
       fd.append('event', eventKey);
       fd.append('csrf_token', csrfToken());
       if (navigator.sendBeacon) {
-        navigator.sendBeacon('api/track.php', fd);
+        navigator.sendBeacon('/api/track.php', fd);
       } else {
-        fetch('api/track.php', { method: 'POST', body: fd, keepalive: true });
+        fetch('/api/track.php', { method: 'POST', body: fd, keepalive: true });
       }
     } catch (err) {}
   }

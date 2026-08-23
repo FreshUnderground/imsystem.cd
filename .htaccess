@@ -1,19 +1,30 @@
 RewriteEngine On
 DirectoryIndex index.php index.html
+ErrorDocument 404 /404.php
 
 # Ne pas réécrire admin / api / fichiers techniques
 RewriteRule ^(admin|api|vendor|storage|backup|database|tools|config|assets|css|js|uploads)/ - [L]
+
+# Bloquer l'accès HTTP direct au dossier tools
+RewriteRule ^tools(/|$) - [F,L]
+
+# Pages publiques dédiées (priorité)
+RewriteRule ^produit/?$ produit.php [L,QSA]
+RewriteRule ^entreprise/?$ entreprise.php [L,QSA]
+RewriteRule ^tarifs/?$ tarifs.php [L,QSA]
+RewriteRule ^demo/?$ demo.php [L,QSA]
+RewriteRule ^mentions-legales/?$ mentions-legales.php [L,QSA]
+RewriteRule ^politique-confidentialite/?$ politique-confidentialite.php [L,QSA]
+
+# Articles propres : /article/12 → article.php?id=12
+RewriteRule ^article/([0-9]+)/?$ article.php?id=$1 [L,QSA]
 
 # /index.php → / (URL propre)
 RewriteCond %{THE_REQUEST} \s/+index\.php([\s?]|$) [NC]
 RewriteRule ^index\.php$ / [R=301,L,QSA]
 
-# /page.php → /page (pages publiques racine)
-# Exception : article.php reste en .php (sur certains hébergeurs /article tombe sur l’accueil)
-RewriteCond %{THE_REQUEST} \s/+([a-z0-9_-]+)\.php([\s?]|$) [NC]
-RewriteCond %{REQUEST_URI} !^/(admin|api)/ [NC]
-RewriteCond %{REQUEST_URI} !^/article\.php [NC]
-RewriteRule ^([a-z0-9_-]+)\.php$ /$1 [R=301,L,QSA]
+# NE PAS rediriger .php → URL propre (casse nginx / hosts sans rewrite)
+# Les deux formes /page et /page.php restent valides.
 
 # /page → page.php en interne
 RewriteCond %{REQUEST_FILENAME} !-f
@@ -28,10 +39,9 @@ RewriteRule ^([a-z0-9_-]+)/?$ $1.php [L,QSA]
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
   Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data: https: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
 </IfModule>
 
-# Bloquer scripts de maintenance en production via env n'est pas possible en htaccess seul ;
-# le verrouillage PHP (APP_ENV) s'applique. Refuser l'acces direct aux fichiers sensibles :
 <FilesMatch "^\.env">
   Require all denied
 </FilesMatch>

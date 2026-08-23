@@ -1,5 +1,5 @@
 /**
- * Docs (accordéon) + tutoriels YouTube (aperçu + lecture sur le site)
+ * Docs (accordéon + filtres) + tutoriels YouTube (aperçu + lecture sur le site)
  */
 (function () {
   'use strict';
@@ -26,6 +26,46 @@
       }
     });
   });
+
+  var filterBar = document.querySelector('[data-docs-filters]');
+  if (filterBar) {
+    filterBar.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-docs-cat]');
+      if (!btn) return;
+      var cat = btn.getAttribute('data-docs-cat') || 'all';
+      filterBar.querySelectorAll('[data-docs-cat]').forEach(function (b) {
+        var on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      var visible = 0;
+      document.querySelectorAll('[data-doc-card]').forEach(function (card) {
+        var match = cat === 'all' || card.getAttribute('data-doc-cat') === cat;
+        card.hidden = !match;
+        if (match) visible++;
+        if (!match) {
+          var t = card.querySelector('[data-doc-toggle]');
+          var d = card.querySelector('.doc-card-body');
+          var c = card.querySelector('.doc-card-chevron');
+          if (t) t.setAttribute('aria-expanded', 'false');
+          if (d) d.hidden = true;
+          if (c) c.textContent = '+';
+        }
+      });
+      var empty = document.querySelector('[data-docs-empty]');
+      if (empty) empty.hidden = visible > 0;
+    });
+  }
+
+  // Ouvre un guide via ancre #doc-slug
+  if (location.hash && location.hash.indexOf('#doc-') === 0) {
+    var target = document.querySelector(location.hash);
+    if (target && target.hasAttribute('data-doc-card')) {
+      var openBtn = target.querySelector('[data-doc-toggle]');
+      if (openBtn) openBtn.click();
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
 
   var overlay = document.getElementById('ytPlayer');
   var frame = document.getElementById('ytPlayerFrame');

@@ -284,7 +284,10 @@ function adminAttemptLogin(string $email, string $password): bool
         return true;
     }
 
-    // Legacy : mot de passe seul (ADMIN_PASSWORD_HASH)
+    // Legacy : mot de passe seul — local uniquement
+    if (!siteIsLocal()) {
+        return false;
+    }
     $app = require __DIR__ . '/app.php';
     $hash = (string)($app['admin_password_hash'] ?? '');
     if ($hash === '' || !password_verify($password, $hash)) {

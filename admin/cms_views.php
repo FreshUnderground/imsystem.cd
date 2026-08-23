@@ -341,6 +341,13 @@ function adminRenderContentTab(string $tab, array $cms, array $get): void
 
         echo '<div class="card"><h2>Documentation (sur le site)</h2>';
         echo '<p>Articles affichés dans la section <code>#documentation</code> — lecture directement sur le site.</p>';
+        $catalogCount = function_exists('siteDocsCatalog') ? count(siteDocsCatalog()) : 0;
+        echo '<div class="admin-inline-actions" style="display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 18px">';
+        echo '<form method="post" onsubmit="return confirm(\'Synchroniser la documentation complète ? Les guides manquants seront ajoutés ; les guides catalogue existants seront mis à jour.\')">'.siteCsrfField();
+        echo '<input type="hidden" name="action" value="install_full_docs"/><button class="btn btn-primary">Installer / sync doc complète ('.$catalogCount.' guides)</button></form>';
+        echo '<form method="post" onsubmit="return confirm(\'ATTENTION : cela efface TOUS les guides actuels et réinstalle le catalogue officiel. Continuer ?\')">'.siteCsrfField();
+        echo '<input type="hidden" name="action" value="install_full_docs"/><input type="hidden" name="replace_all" value="1"/><button class="btn btn-danger">Réinstaller (écraser tout)</button></form>';
+        echo '</div>';
         echo '<table><thead><tr><th>Catégorie</th><th>Titre</th><th>Actif</th><th></th></tr></thead><tbody>';
         foreach ($docs as $r) {
             echo '<tr><td>'.siteEscape($r['category']??'').'</td><td>'.siteEscape($r['title']).'</td><td>'.(!empty($r['is_active'])?'Oui':'Non').'</td>';

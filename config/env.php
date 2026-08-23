@@ -63,4 +63,32 @@ function siteIsProduction(): bool
     return !siteIsLocal();
 }
 
+/**
+ * URL publique canonique. En prod, ignore un .env encore pointé vers imsystem.test.
+ */
+function siteResolveBaseUrl(): string
+{
+    $configured = trim((string)siteEnv('APP_BASE_URL', ''));
+    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    $host = preg_replace('/:\d+$/', '', $host) ?? $host;
+
+    if ($host === 'imsystem.cd' || $host === 'www.imsystem.cd') {
+        return 'https://imsystem.cd';
+    }
+    if ($host !== '' && str_ends_with($host, '.imsystem.cd') && $host !== 'app.imsystem.cd' && $host !== 'api.imsystem.cd') {
+        return 'https://imsystem.cd';
+    }
+
+    if ($configured !== '') {
+        $configured = rtrim($configured, '/');
+        // .env local oublié sur le serveur
+        if (!siteIsLocal() && preg_match('~imsystem\.test|localhost|127\.0\.0\.1~i', $configured)) {
+            return 'https://imsystem.cd';
+        }
+        return $configured;
+    }
+
+    return siteIsLocal() ? 'http://imsystem.test' : 'https://imsystem.cd';
+}
+
 siteLoadEnv();

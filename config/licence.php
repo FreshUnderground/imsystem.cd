@@ -71,26 +71,33 @@ function siteEnsureLicenceTables(PDO $db): void
         }
     }
 
-    // Seed modules IM-SYSTEM (alignés produit / packs métier)
-    if ((int)$db->query('SELECT COUNT(*) FROM t_licence_modules_catalog')->fetchColumn() === 0) {
-        $mods = [
-            ['caisse', 'Caisse multi-devises', 'Encaissements USD/CDF, clôtures, reçus', 10],
-            ['stocks', 'Stocks multi-sites', 'Produits, mouvements, inventaire', 20],
-            ['facturation', 'Facturation', 'Factures, proforma, rapports ventes', 30],
-            ['comptabilite', 'Comptabilité OHADA', 'Journalisation, bilans, exports', 40],
-            ['clientele', 'Clientèle & crédits', 'Clients, créances, comptes', 50],
-            ['scolaire', 'Gestion scolaire', 'Élèves, frais, notes, bulletins', 60],
-            ['hotel', 'Hôtellerie', 'Chambres, réservations, housekeeping', 70],
-            ['salle_fetes', 'Salle de fêtes', 'Réservations, acomptes, événements', 80],
-            ['personnel', 'Personnel & paie', 'Employés, avances, congés', 90],
-            ['rapports', 'Rapports avancés', 'Tableaux de bord et exports', 100],
-            ['vehicules', 'Véhicules', 'Parc, commandes, livraisons', 110],
-            ['pos_restaurant', 'POS Restaurant', 'Tables, cuisine, commandes', 120],
-        ];
-        $st = $db->prepare('INSERT INTO t_licence_modules_catalog (code, name, description, sort_order, is_active) VALUES (?,?,?,?,1)');
-        foreach ($mods as $m) {
-            $st->execute($m);
+    // Seed + compléter le catalogue depuis module_catalog.php
+    siteLicenceSyncCatalogModules($db);
+}
+
+/** Ajoute les modules manquants au catalogue licences (idempotent). */
+function siteLicenceSyncCatalogModules(PDO $db): void
+{
+    if (!function_exists('siteModuleDetailsCatalog')) {
+        require_once __DIR__ . '/module_catalog.php';
+    }
+    $catalog = siteModuleDetailsCatalog();
+    $sort = 10;
+    $st = $db->prepare(
+        'INSERT IGNORE INTO t_licence_modules_catalog (code, name, description, sort_order, is_active) VALUES (?,?,?,?,1)'
+    );
+    foreach ($catalog as $name => $row) {
+        if (!is_array($row)) {
+            continue;
         }
+        $code = trim((string)($row['code'] ?? ''));
+        if ($code === '') {
+            continue;
+        }
+        $label = is_string($name) ? $name : $code;
+        $desc = trim((string)($row['summary'] ?? ''));
+        $st->execute([$code, $label, $desc, $sort]);
+        $sort += 10;
     }
 }
 
@@ -292,9 +299,28 @@ function siteLicencePlatformUrl(): string
 function siteLicenceErpApiUrlPresets(): array
 {
     return [
-        'https://imsystem.investee-group.com/real_db_apis' => 'imsystem.investee-group.com',
         'https://api.imsystem.cd/real_db_apis' => 'api.imsystem.cd',
     ];
+}
+
+/** Bascule les anciennes URLs ERP vers api.imsystem.cd. */
+function siteLicenceMigrateLegacyErpApiUrls(PDO $db): void
+{
+    $new = 'https://api.imsystem.cd/real_db_apis';
+    try {
+        if (!$db->query("SHOW TABLES LIKE 'tlicence'")->fetch()) {
+            return;
+        }
+        if (!$db->query("SHOW COLUMNS FROM tlicence LIKE 'erp_api_url'")->fetch()) {
+            return;
+        }
+        $db->prepare(
+            "UPDATE tlicence SET erp_api_url = ?
+             WHERE erp_api_url IS NULL OR erp_api_url = ''
+                OR erp_api_url LIKE '%imsystem.investee-group.com%'"
+        )->execute([$new]);
+    } catch (Throwable $e) {
+    }
 }
 
 function siteLicenceNormalizeErpApiUrl(?string $url): string
@@ -320,12 +346,12 @@ function siteLicenceResolveErpApiUrl(?string $url, bool $required = true): strin
     $presets = siteLicenceErpApiUrlPresets();
     if ($cleaned === '') {
         if ($required) {
-            throw new RuntimeException('Sélectionnez un serveur API (imsystem.investee-group.com ou api.imsystem.cd).');
+            throw new RuntimeException('Sélectionnez un serveur API (api.imsystem.cd).');
         }
         return '';
     }
     if (!isset($presets[$cleaned])) {
-        throw new RuntimeException('Serveur API invalide. Choisissez imsystem.investee-group.com ou api.imsystem.cd.');
+        throw new RuntimeException('Serveur API invalide. Choisissez api.imsystem.cd.');
     }
     return $cleaned;
 }

@@ -149,5 +149,6 @@ try {
             : ($ticket ? 'Bug enregistre — ticket #' . $ticket['ticket_id'] : 'Bug enregistre'),
     ], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
-    siteJsonError('Erreur serveur: ' . $e->getMessage(), 500);
+    error_log('app_bug_report: ' . $e->getMessage());
+    siteJsonError(siteIsLocal() ? ('Erreur serveur: ' . $e->getMessage()) : 'Erreur serveur.', 500);
 }

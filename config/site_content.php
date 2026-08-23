@@ -3,6 +3,7 @@
  * Contenu dynamique du site vitrine (MySQL + fallback site_data.php)
  */
 require_once __DIR__ . '/module_catalog.php';
+require_once __DIR__ . '/docs_catalog.php';
 
 function siteEnsureContentTables(PDO $db): void
 {
@@ -151,11 +152,14 @@ function siteEnsureContentTables(PDO $db): void
         summary VARCHAR(400) NOT NULL DEFAULT '',
         body TEXT NOT NULL,
         category VARCHAR(80) NOT NULL DEFAULT 'Guide',
+        slug VARCHAR(120) NULL,
         sort_order INT NOT NULL DEFAULT 0,
         is_active TINYINT(1) NOT NULL DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_docs_active (is_active, sort_order)
+        INDEX idx_docs_active (is_active, sort_order),
+        INDEX idx_docs_slug (slug)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    siteMigrateDocsSlug($db);
 
     $db->exec("CREATE TABLE IF NOT EXISTS t_site_tutorials (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -299,30 +303,7 @@ function siteSeedContentData(PDO $db): void
     }
 
     if ((int)$db->query('SELECT COUNT(*) FROM t_site_docs')->fetchColumn() === 0) {
-        $docsSeed = [
-            [
-                'Premiers pas avec IM-SYSTEM',
-                'Créer votre compte, choisir les modules et démarrer en production.',
-                "1. Connectez-vous à imsystem.investee-group.com\n2. Activez les modules nécessaires (caisse, stocks, facturation…)\n3. Paramétrez la devise USD/CDF et vos sites\n4. Formez l'équipe caisse avec le support INVESTEE-GROUP\n\nBesoin d'aide ? Contactez nos bureaux à Butembo, Goma, Kinshasa et ailleurs.",
-                'Démarrage',
-            ],
-            [
-                'Module Caisse multi-devises',
-                'Encaissements USD/CDF, clôtures journalières et reçus.',
-                "La caisse IM-SYSTEM gère les encaissements en USD et CDF.\n\n• Ouvrez une session caisse par utilisateur\n• Enregistrez les paiements (espèces, mobile money, banque)\n• Clôturez la caisse en fin de journée\n• Consultez les écarts et le journal synchronisé\n\nAstuce : en mode hors ligne, les opérations sont mises en file d'attente jusqu'au retour du réseau.",
-                'Caisse',
-            ],
-            [
-                'Comptabilité OHADA',
-                'Journalisation automatique depuis la caisse et les ventes.',
-                "IM-SYSTEM relie la caisse et la facturation à la comptabilité OHADA.\n\n• Les écritures sont générées selon vos paramétrages\n• Exportez les journaux pour votre expert-comptable\n• Suivez créances et stocks valorisés\n\nPour un plan comptable personnalisé, demandez un accompagnement INVESTEE-GROUP.",
-                'Comptabilité',
-            ],
-        ];
-        $st = $db->prepare('INSERT INTO t_site_docs (title, summary, body, category, sort_order, is_active) VALUES (?,?,?,?,?,1)');
-        foreach ($docsSeed as $i => $row) {
-            $st->execute([$row[0], $row[1], $row[2], $row[3], ($i + 1) * 10]);
-        }
+        siteInstallFullDocs($db, false);
     }
 
     if ((int)$db->query('SELECT COUNT(*) FROM t_site_tutorials')->fetchColumn() === 0) {
@@ -477,6 +458,9 @@ function siteRepairModuleItemsContent(PDO $db): void
         'vehicules' => ['icon' => '🚗', 'name' => 'Véhicules', 'cat' => 'Métier'],
         'marketeur' => ['icon' => '📢', 'name' => 'Marketeur', 'cat' => 'Métier'],
         'super_agent' => ['icon' => '⭐', 'name' => 'Super Agent', 'cat' => 'Métier'],
+        'production' => ['icon' => '🏭', 'name' => 'Production industrielle', 'cat' => 'Opérations'],
+        'analyse_controle' => ['icon' => '📊', 'name' => 'Analyse & contrôle', 'cat' => 'Pilotage'],
+        'projets' => ['icon' => '🌍', 'name' => 'Projets & financements', 'cat' => 'Métier'],
     ];
 
     $rows = $db->query('SELECT id, icon, name, category, code, summary, description, how_it_works, utility, scope_text, details_text, is_highlight FROM t_site_module_items')->fetchAll(PDO::FETCH_ASSOC);
@@ -639,6 +623,10 @@ function siteMigrateModuleDetails(PDO $db): void
             'Précommandes' => 'precommandes',
             'Suivi Budget' => 'budget',
             'Annulations' => 'annulations',
+            'Production industrielle' => 'production',
+            'Analyse & contrôle' => 'analyse_controle',
+            'Analyse & controle' => 'analyse_controle',
+            'Projets & financements' => 'projets',
         ];
         $map = $db->prepare('UPDATE t_site_module_items SET code = ? WHERE id = ? AND (code IS NULL OR code = \'\')');
         foreach ($db->query('SELECT id, name, code FROM t_site_module_items')->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -1082,7 +1070,7 @@ function siteBrandHeroSlide(): array
         'version' => '',
         'image' => 'assets/images/screenshots/02_dashboard.png',
         'cta_label' => 'Demander une démo',
-        'cta_url' => siteDemoAppUrl(),
+        'cta_url' => siteRequestDemoUrl(),
         'body' => '',
         '_brand' => true,
         'id' => 0,
@@ -1121,11 +1109,417 @@ function siteGetContentBlock(PDO $db, string $key, $fallback = null)
     return is_array($dec) || is_object($dec) ? $dec : $fallback;
 }
 
+function siteRepairPricingPacksFromDefaults(PDO $db): void
+{
+    siteMigratePricingPackModules($db);
+    $d = siteDefaultContentArray();
+    $st = $db->prepare(
+        'UPDATE t_site_pricing_packs SET modules_text = ? WHERE pack_name = ? AND (modules_text IS NULL OR TRIM(modules_text) = \'\')'
+    );
+    foreach ($d['packs_table'] as $row) {
+        $mods = trim((string)($row['modules'] ?? ''));
+        if ($mods === '') {
+            continue;
+        }
+        $st->execute([$mods, (string)$row['pack']]);
+    }
+    // Packs affichés sur imsystem.cd (noms admin)
+    $aliases = [
+        'Ecole Basique' => 'Élèves & inscriptions + Notes / bulletins + Frais scolaires + Caisse',
+        'Ecole Standard' => 'Pack École + Présences + Rapports direction',
+        'Ecole Pro' => 'École Standard + Multi-campus + Comptabilité OHADA',
+        'Hotel Pro' => 'Réservations & chambres + Folio + Caisse / POS + Stocks + Facturation',
+        'Pro Groupe' => 'Multi-sites + 8+ modules + consolidation + support prioritaire',
+    ];
+    foreach ($aliases as $pack => $mods) {
+        $st->execute([$mods, $pack]);
+    }
+}
+
+function siteSectorsCatalogCorrupted(PDO $db): bool
+{
+    try {
+        $rows = $db->query('SELECT title, icon FROM t_site_sectors WHERE is_active = 1')->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return false;
+        }
+        $titles = array_map(static fn($r) => (string)($r['title'] ?? ''), $rows);
+        if (count($titles) !== count(array_unique($titles))) {
+            return true;
+        }
+        $wrongHotelIcon = 0;
+        foreach ($rows as $r) {
+            $title = mb_strtolower((string)($r['title'] ?? ''));
+            $icon = (string)($r['icon'] ?? '');
+            if ($icon === '🏨' && !str_contains($title, 'hôtel') && !str_contains($title, 'hotel') && !str_contains($title, 'hôtellerie')) {
+                $wrongHotelIcon++;
+            }
+        }
+        return $wrongHotelIcon >= 3;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+function siteResetSectorsFromDefaults(PDO $db): void
+{
+    $d = siteDefaultContentArray();
+    $db->exec('DELETE FROM t_site_sectors');
+    $st = $db->prepare('INSERT INTO t_site_sectors (title, css_class, icon, items_json, price, monthly, sort_order, is_active) VALUES (?,?,?,?,?,?,?,1)');
+    foreach ($d['sectors'] as $i => $row) {
+        $st->execute([
+            $row['title'], $row['class'], $row['icon'],
+            json_encode($row['items'], JSON_UNESCAPED_UNICODE),
+            $row['price'], $row['monthly'], ($i + 1) * 10,
+        ]);
+    }
+}
+
+/** Insère les modules manquants (code absent en base) depuis site_data + catalogue. */
+function siteEnsureCatalogModules(PDO $db): void
+{
+    siteEnsureContentTables($db);
+    siteMigrateModuleDetails($db);
+    $d = siteDefaultContentArray();
+    $catalog = siteModuleDetailsCatalog();
+
+    $existing = [];
+    foreach ($db->query('SELECT code FROM t_site_module_items WHERE code IS NOT NULL AND TRIM(code) <> \'\'')->fetchAll(PDO::FETCH_COLUMN) as $code) {
+        $existing[(string)$code] = true;
+    }
+
+    $sortBase = (int)$db->query('SELECT COALESCE(MAX(sort_order), 0) FROM t_site_module_items')->fetchColumn();
+    $st = $db->prepare(
+        'INSERT INTO t_site_module_items (icon, name, category, code, summary, description, how_it_works, utility, scope_text, details_text, is_highlight, sort_order, is_active)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)'
+    );
+
+    $added = 0;
+    foreach ($d['modules'] as $row) {
+        $name = (string)($row['name'] ?? '');
+        $code = trim((string)($row['code'] ?? ''));
+        if ($code === '' && isset($catalog[$name]['code'])) {
+            $code = (string)$catalog[$name]['code'];
+        }
+        if ($code === '' || isset($existing[$code])) {
+            continue;
+        }
+        $c = $catalog[$name] ?? null;
+        $st->execute([
+            (string)($row['icon'] ?? '•'),
+            $name,
+            (string)($row['cat'] ?? ''),
+            $code,
+            (string)($c['summary'] ?? ''),
+            (string)($c['description'] ?? ''),
+            (string)($c['how_it_works'] ?? ''),
+            (string)($c['utility'] ?? ''),
+            isset($c['scope']) ? implode("\n", $c['scope']) : '',
+            isset($c['details']) ? implode("\n", $c['details']) : '',
+            !empty($row['highlight']) ? 1 : 0,
+            $sortBase + (++$added) * 10,
+        ]);
+        $existing[$code] = true;
+    }
+
+    if (function_exists('siteRepairModuleItemsContent')) {
+        siteRepairModuleItemsContent($db);
+    }
+}
+
+function siteRepairLegacyTextUrls(PDO $db): void
+{
+    $pairs = [
+        'imsystem.investee-group.com' => 'app.imsystem.cd',
+        'https://imsystem.investee-group.com/real_db_apis' => 'https://api.imsystem.cd/real_db_apis',
+    ];
+    $tables = [
+        't_site_docs' => ['body', 'summary', 'title'],
+        't_site_faq' => ['answer', 'question'],
+        't_site_updates' => ['body', 'summary', 'title'],
+        't_site_testimonials' => ['quote', 'org', 'author'],
+    ];
+    foreach ($tables as $table => $cols) {
+        try {
+            if (!$db->query("SHOW TABLES LIKE " . $db->quote($table))->fetch()) {
+                continue;
+            }
+            foreach ($cols as $col) {
+                if (!$db->query("SHOW COLUMNS FROM {$table} LIKE " . $db->quote($col))->fetch()) {
+                    continue;
+                }
+                foreach ($pairs as $from => $to) {
+                    $db->prepare("UPDATE {$table} SET {$col} = REPLACE({$col}, ?, ?) WHERE {$col} LIKE ?")
+                        ->execute([$from, $to, '%' . $from . '%']);
+                }
+            }
+        } catch (Throwable $e) {
+        }
+    }
+}
+
+function siteRepairLegacyPricing(PDO $db): void
+{
+    try {
+        if (!$db->query("SHOW TABLES LIKE 't_site_updates'")->fetch()) {
+            return;
+        }
+        $db->exec(
+            "UPDATE t_site_updates SET
+                summary = REPLACE(REPLACE(summary, '25 \$/mois', '2 \$/mois (20 \$/an)'), '25$/mois', '2 \$/mois (20 \$/an)'),
+                body = REPLACE(REPLACE(body, '25 \$/mois', '2 \$/mois (20 \$/an)'), '25$/mois', '2 \$/mois (20 \$/an)')
+             WHERE summary LIKE '%25%' OR body LIKE '%25%'"
+        );
+    } catch (Throwable $e) {
+    }
+}
+
+/** Réparations idempotentes après migration imsystem.cd / app / api. */
+function siteRepairLegacyContent(PDO $db): void
+{
+    siteRepairLegacyTextUrls($db);
+    siteRepairLegacyPricing($db);
+    siteEnsureCatalogModules($db);
+    siteEnsureFullDocs($db);
+    siteRepairPricingPacksFromDefaults($db);
+    siteRepairPricingTiersFromDefaults($db);
+    siteRepairFaqFromDefaults($db);
+    siteRepairTestimonialsFromDefaults($db);
+    siteRepairTrustedClientModules($db);
+    siteRepairJunkDocs($db);
+    if (siteSectorsCatalogCorrupted($db)) {
+        siteResetSectorsFromDefaults($db);
+    }
+    if (function_exists('siteLicenceMigrateLegacyErpApiUrls')) {
+        siteLicenceMigrateLegacyErpApiUrls($db);
+    } else {
+        require_once __DIR__ . '/licence.php';
+        siteLicenceMigrateLegacyErpApiUrls($db);
+    }
+    try {
+        $db->prepare(
+            "UPDATE t_site_stats SET stat_value = '21+'
+             WHERE stat_zone = 'hero' AND stat_label LIKE '%Modules%' AND stat_value IN ('18+', '16+', '17+')"
+        )->execute();
+    } catch (Throwable $e) {
+    }
+}
+
+/** Aligne les 3 cartes tarifs avec les packs métiers (évite 500–1500 vs packs à 2000 $). */
+function siteRepairPricingTiersFromDefaults(PDO $db): void
+{
+    try {
+        if (!$db->query("SHOW TABLES LIKE 't_site_pricing_tiers'")->fetch()) {
+            return;
+        }
+        $d = require dirname(__DIR__) . '/includes/site_data.php';
+        $tiers = $d['pricing'] ?? [];
+        if ($tiers === []) {
+            return;
+        }
+        $upd = $db->prepare(
+            'UPDATE t_site_pricing_tiers SET license_text=?, monthly_text=?, description=?, features_json=?, cta=?, badge=?, is_featured=?
+             WHERE name = ?'
+        );
+        foreach ($tiers as $t) {
+            $name = (string)($t['name'] ?? '');
+            if ($name === '') {
+                continue;
+            }
+            $upd->execute([
+                (string)($t['license'] ?? ''),
+                (string)($t['monthly'] ?? '2 $'),
+                (string)($t['desc'] ?? ''),
+                json_encode($t['features'] ?? [], JSON_UNESCAPED_UNICODE),
+                (string)($t['cta'] ?? 'Demander un devis'),
+                (string)($t['badge'] ?? ''),
+                !empty($t['featured']) ? 1 : 0,
+                $name,
+            ]);
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+/** Remplace FAQ plateformes obsolète + accents manquants. */
+function siteRepairFaqFromDefaults(PDO $db): void
+{
+    try {
+        if (!$db->query("SHOW TABLES LIKE 't_site_faq'")->fetch()) {
+            return;
+        }
+        $d = require dirname(__DIR__) . '/includes/site_data.php';
+        $defaults = $d['faq'] ?? [];
+        if ($defaults === []) {
+            return;
+        }
+        $rows = $db->query('SELECT id, question, answer FROM t_site_faq')->fetchAll(PDO::FETCH_ASSOC);
+        $upd = $db->prepare('UPDATE t_site_faq SET question=?, answer=? WHERE id=?');
+        foreach ($rows as $row) {
+            $q = (string)($row['question'] ?? '');
+            $a = (string)($row['answer'] ?? '');
+            $match = null;
+            foreach ($defaults as $def) {
+                $dq = (string)($def['q'] ?? '');
+                if ($dq === '') {
+                    continue;
+                }
+                // Même question (accents ignorés) ou FAQ plateformes connue
+                $norm = static fn(string $s): string => mb_strtolower(preg_replace('/[^a-z0-9]+/i', '', @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s) ?? $s);
+                if ($norm($q) === $norm($dq) || (str_contains(mb_strtolower($q), 'plateforme') && str_contains(mb_strtolower($dq), 'plateforme'))) {
+                    $match = $def;
+                    break;
+                }
+            }
+            if ($match === null) {
+                // Réponses sans accents / anciennes plateformes
+                if (str_contains($a, 'Windows (bureau), Android, iOS et Web')
+                    || str_contains($a, 'concus offline')
+                    || str_contains($a, 'beneficient')
+                    || str_contains($a, 'ecrivez a')) {
+                    foreach ($defaults as $def) {
+                        $norm = static fn(string $s): string => mb_strtolower(preg_replace('/[^a-z0-9]+/i', '', @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s) ?? $s);
+                        if ($norm($q) === $norm((string)$def['q'])) {
+                            $match = $def;
+                            break;
+                        }
+                    }
+                }
+            }
+            if ($match !== null) {
+                $upd->execute([(string)$match['q'], (string)$match['a'], (int)$row['id']]);
+            }
+        }
+        // Si FAQ plateformes absente, s'assurer du bon texte via sync complète quand count mismatch
+        if (count($rows) < count($defaults)) {
+            $have = [];
+            foreach ($db->query('SELECT question FROM t_site_faq')->fetchAll(PDO::FETCH_COLUMN) as $qq) {
+                $have[mb_strtolower((string)$qq)] = true;
+            }
+            $ins = $db->prepare('INSERT INTO t_site_faq (question, answer, sort_order, is_active) VALUES (?,?,?,1)');
+            foreach ($defaults as $i => $def) {
+                $key = mb_strtolower((string)$def['q']);
+                if (!isset($have[$key])) {
+                    $ins->execute([(string)$def['q'], (string)$def['a'], (int)$i]);
+                }
+            }
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+/** Témoignages génériques / accents cassés → seed site_data. */
+function siteRepairTestimonialsFromDefaults(PDO $db): void
+{
+    try {
+        if (!$db->query("SHOW TABLES LIKE 't_site_testimonials'")->fetch()) {
+            return;
+        }
+        $d = require dirname(__DIR__) . '/includes/site_data.php';
+        $defaults = $d['testimonials'] ?? [];
+        if ($defaults === []) {
+            return;
+        }
+        $count = (int)$db->query('SELECT COUNT(*) FROM t_site_testimonials WHERE is_active=1')->fetchColumn();
+        $bad = (int)$db->query(
+            "SELECT COUNT(*) FROM t_site_testimonials WHERE author LIKE '%Directeur d%ecole%'
+             OR author LIKE '%Gerant commercial%' OR org LIKE '%?%' OR quote LIKE '%transforme la gestion%'
+             OR quote LIKE '%sauve lors%' OR quote LIKE '%integree%'"
+        )->fetchColumn();
+        if ($count === 0 || $bad > 0 || $count < 3) {
+            $db->exec('DELETE FROM t_site_testimonials');
+            $st = $db->prepare(
+                'INSERT INTO t_site_testimonials (quote, author, org, initials, photo_url, since_year, sort_order, is_active)
+                 VALUES (?,?,?,?,?,?,?,1)'
+            );
+            foreach ($defaults as $i => $row) {
+                $st->execute([
+                    (string)($row['quote'] ?? ''),
+                    (string)($row['author'] ?? ''),
+                    (string)($row['org'] ?? ''),
+                    (string)($row['initials'] ?? ''),
+                    (string)($row['photo'] ?? ''),
+                    (string)($row['since'] ?? ''),
+                    (int)$i,
+                ]);
+            }
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+/** Textes clients « modules » trop courts / placeholders → libellés pro. */
+function siteRepairTrustedClientModules(PDO $db): void
+{
+    try {
+        if (!$db->query("SHOW TABLES LIKE 't_site_trusted_clients'")->fetch()) {
+            return;
+        }
+        $map = [
+            'REHOBOTI' => 'Caisse, stocks, facturation — boulangerie & points de vente',
+            'ETS LA PROTECTION' => 'Caisse multi-devises, stocks et suivi commercial',
+            'HOZANNA' => 'Salle de fêtes : réservations, acomptes et prestations',
+            'VUKIRA' => 'Gestion opérationnelle multi-activités',
+            'KIBONGE' => 'Commerce : caisse, stocks et facturation',
+            'VINDUSIVYOLO' => 'Gestion d\'établissement — caisse et stocks',
+            'MAISON TECHNO' => 'Retail mobile : caisse, stocks et clients',
+            'AGAPE' => 'Commerce et caisse multi-devises',
+            'ETS FG' => 'Gestion commerciale et stocks',
+            'C.O.A.A.D' => 'ONG / coopérative : stocks, besoins et comptabilité OHADA',
+            'NKARA' => 'Imprimerie : facturation, caisse et stocks',
+            'MARVEL' => 'Agriculture : stocks, facturation et suivi commercial',
+        ];
+        $rows = $db->query('SELECT id, name, modules FROM t_site_trusted_clients')->fetchAll(PDO::FETCH_ASSOC);
+        $upd = $db->prepare('UPDATE t_site_trusted_clients SET modules = ? WHERE id = ?');
+        $junkRe = '/^(bonne gestion|etablissement|établissement|busness|techno mobile|agriculture|village|salle pour festivals|fg établissement|imprimerie)$/iu';
+        foreach ($rows as $r) {
+            $name = (string)($r['name'] ?? '');
+            $mod = trim((string)($r['modules'] ?? ''));
+            $needs = ($mod === '' || mb_strlen($mod) < 18 || preg_match($junkRe, $mod));
+            if (!$needs) {
+                continue;
+            }
+            $replacement = null;
+            foreach ($map as $needle => $text) {
+                if (stripos($name, $needle) !== false) {
+                    $replacement = $text;
+                    break;
+                }
+            }
+            if ($replacement === null) {
+                $replacement = 'Client IM-SYSTEM en production — caisse, stocks et pilotage';
+            }
+            $upd->execute([$replacement, (int)$r['id']]);
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+/** Supprime les fiches doc absurdes (ex. « C'est la vente des produits »). */
+function siteRepairJunkDocs(PDO $db): void
+{
+    try {
+        if (!$db->query("SHOW TABLES LIKE 't_site_docs'")->fetch()) {
+            return;
+        }
+        $db->exec(
+            "DELETE FROM t_site_docs WHERE
+              title LIKE '%Action de facturer%'
+              OR summary LIKE '%C''est la vente%'
+              OR summary LIKE '%C''est la vente des produits%'
+              OR (category = 'Facturation' AND CHAR_LENGTH(TRIM(COALESCE(summary,''))) < 40 AND body IS NULL)
+              OR (title = 'Facturation' AND summary LIKE '%vente des produits%')"
+        );
+    } catch (Throwable $e) {
+    }
+}
+
 function siteMergeDynamicContent(?PDO $db, array $site): array
 {
     if ($db === null) return $site;
     try {
         siteSeedContentData($db);
+        siteRepairLegacyContent($db);
         $stats = siteGetStats($db, 'hero');
         $trustStats = siteGetStats($db, 'trust');
         $faq = siteGetFaq($db);
@@ -1217,12 +1611,190 @@ function siteGetScreenshots(PDO $db, string $gallery = 'apercu', bool $activeOnl
 function siteGetDocs(PDO $db, bool $activeOnly = true): array
 {
     siteEnsureContentTables($db);
-    $sql = 'SELECT id, title, summary, body, category, sort_order, is_active FROM t_site_docs';
+    siteMigrateDocsSlug($db);
+    $sql = 'SELECT id, title, summary, body, category, slug, sort_order, is_active FROM t_site_docs';
     if ($activeOnly) {
         $sql .= ' WHERE is_active = 1';
     }
     $sql .= ' ORDER BY sort_order ASC, id ASC';
     return $db->query($sql)->fetchAll();
+}
+
+function siteMigrateDocsSlug(PDO $db): void
+{
+    try {
+        if (!$db->query("SHOW TABLES LIKE 't_site_docs'")->fetch()) {
+            return;
+        }
+        if (!$db->query("SHOW COLUMNS FROM t_site_docs LIKE 'slug'")->fetch()) {
+            $db->exec('ALTER TABLE t_site_docs ADD COLUMN slug VARCHAR(120) NULL AFTER category');
+            try {
+                $db->exec('CREATE INDEX idx_docs_slug ON t_site_docs (slug)');
+            } catch (Throwable $e) {
+            }
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+/**
+ * Installe / complète la documentation depuis docs_catalog.php.
+ * @param bool $replaceAll si true, remplace tout le catalogue (action admin)
+ * @return int nombre de guides traités (insert + update)
+ */
+function siteInstallFullDocs(PDO $db, bool $replaceAll = false): int
+{
+    siteEnsureContentTables($db);
+    siteMigrateDocsSlug($db);
+    $catalog = siteDocsCatalog();
+    if ($catalog === []) {
+        return 0;
+    }
+
+    if ($replaceAll) {
+        $db->exec('DELETE FROM t_site_docs');
+    }
+
+    $bySlug = [];
+    $byTitle = [];
+    if (!$replaceAll) {
+        foreach ($db->query('SELECT id, title, slug FROM t_site_docs')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $slug = trim((string)($r['slug'] ?? ''));
+            if ($slug !== '') {
+                $bySlug[$slug] = (int)$r['id'];
+            }
+            $byTitle[mb_strtolower(trim((string)$r['title']))] = (int)$r['id'];
+        }
+    }
+
+    $ins = $db->prepare(
+        'INSERT INTO t_site_docs (title, summary, body, category, slug, sort_order, is_active) VALUES (?,?,?,?,?,?,1)'
+    );
+    $upd = $db->prepare(
+        'UPDATE t_site_docs SET title=?, summary=?, body=?, category=?, slug=?, sort_order=?, is_active=1 WHERE id=?'
+    );
+
+    // Titres historiques à remplacer par le guide catalogue
+    $legacyTitleMap = [
+        'premiers pas avec im-system' => 'demarrage-premiers-pas',
+        'module caisse multi-devises' => 'module-caisse',
+        'comptabilité ohada' => 'module-comptabilite',
+        'comptabilite ohada' => 'module-comptabilite',
+    ];
+
+    $n = 0;
+    foreach ($catalog as $i => $doc) {
+        $title = (string)$doc['title'];
+        $summary = (string)$doc['summary'];
+        $body = (string)$doc['body'];
+        $category = (string)$doc['category'];
+        $slug = trim((string)($doc['slug'] ?? ''));
+        $order = ($i + 1) * 10;
+
+        $id = 0;
+        if ($slug !== '' && isset($bySlug[$slug])) {
+            $id = $bySlug[$slug];
+        } elseif (isset($byTitle[mb_strtolower($title)])) {
+            $id = $byTitle[mb_strtolower($title)];
+        } elseif ($slug !== '' && isset($legacyTitleMap[mb_strtolower($title)])) {
+            // no-op, title already matched above
+        } else {
+            foreach ($legacyTitleMap as $legacyTitle => $legacySlug) {
+                if ($slug === $legacySlug && isset($byTitle[$legacyTitle])) {
+                    $id = $byTitle[$legacyTitle];
+                    break;
+                }
+            }
+        }
+
+        if ($id > 0) {
+            $upd->execute([$title, $summary, $body, $category, $slug !== '' ? $slug : null, $order, $id]);
+        } else {
+            $ins->execute([$title, $summary, $body, $category, $slug !== '' ? $slug : null, $order]);
+            $id = (int)$db->lastInsertId();
+            if ($slug !== '') {
+                $bySlug[$slug] = $id;
+            }
+            $byTitle[mb_strtolower($title)] = $id;
+        }
+        $n++;
+    }
+    return $n;
+}
+
+/** Complète les guides manquants (insert seulement — ne touche pas aux textes déjà en base). */
+function siteEnsureFullDocs(PDO $db): void
+{
+    siteMigrateDocsSlug($db);
+    $catalog = siteDocsCatalog();
+    if ($catalog === []) {
+        return;
+    }
+
+    $existingSlugs = [];
+    $existingTitles = [];
+    foreach ($db->query('SELECT title, slug FROM t_site_docs')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $slug = trim((string)($r['slug'] ?? ''));
+        if ($slug !== '') {
+            $existingSlugs[$slug] = true;
+        }
+        $existingTitles[mb_strtolower(trim((string)$r['title']))] = true;
+    }
+
+    $legacyTitleMap = [
+        'premiers pas avec im-system' => 'demarrage-premiers-pas',
+        'module caisse multi-devises' => 'module-caisse',
+        'comptabilité ohada' => 'module-comptabilite',
+        'comptabilite ohada' => 'module-comptabilite',
+    ];
+
+    $sortBase = (int)$db->query('SELECT COALESCE(MAX(sort_order), 0) FROM t_site_docs')->fetchColumn();
+    $ins = $db->prepare(
+        'INSERT INTO t_site_docs (title, summary, body, category, slug, sort_order, is_active) VALUES (?,?,?,?,?,?,1)'
+    );
+    $updSlug = $db->prepare('UPDATE t_site_docs SET slug = ? WHERE id = ? AND (slug IS NULL OR slug = \'\')');
+
+    // Associer slug aux 3 guides historiques s'ils existent encore sans slug
+    foreach ($db->query('SELECT id, title, slug FROM t_site_docs')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if (trim((string)($r['slug'] ?? '')) !== '') {
+            continue;
+        }
+        $t = mb_strtolower(trim((string)$r['title']));
+        if (isset($legacyTitleMap[$t])) {
+            $updSlug->execute([$legacyTitleMap[$t], (int)$r['id']]);
+            $existingSlugs[$legacyTitleMap[$t]] = true;
+        }
+    }
+
+    $added = 0;
+    foreach ($catalog as $i => $doc) {
+        $slug = trim((string)($doc['slug'] ?? ''));
+        $title = (string)$doc['title'];
+        if ($slug !== '' && isset($existingSlugs[$slug])) {
+            continue;
+        }
+        if (isset($existingTitles[mb_strtolower($title)])) {
+            continue;
+        }
+        $ins->execute([
+            $title,
+            (string)$doc['summary'],
+            (string)$doc['body'],
+            (string)$doc['category'],
+            $slug !== '' ? $slug : null,
+            $sortBase + (++$added) * 10,
+        ]);
+        if ($slug !== '') {
+            $existingSlugs[$slug] = true;
+        }
+        $existingTitles[mb_strtolower($title)] = true;
+    }
+
+    // Base presque vide (< 5) : synchroniser aussi le contenu des guides historiques
+    $count = (int)$db->query('SELECT COUNT(*) FROM t_site_docs')->fetchColumn();
+    if ($count > 0 && $count < 8) {
+        siteInstallFullDocs($db, false);
+    }
 }
 
 function siteGetTutorials(PDO $db, bool $activeOnly = true): array

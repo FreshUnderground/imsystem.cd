@@ -7,14 +7,25 @@ $packs = $site['packs_table'] ?? [];
     <header class="saas-section-head reveal">
       <p class="saas-eyebrow">Tarification</p>
       <h2 id="tarifs-title">Simple. Transparent. En USD.</h2>
-      <p class="saas-lead">Une licence pack + <em>suivi et maintenance</em> à <em>2&nbsp;$/mois</em>.</p>
+      <p class="saas-lead">Licence unique en USD + <em>suivi et maintenance</em> à <em>2&nbsp;$/mois</em> (20&nbsp;$/an). Les packs métiers détaillent le prix exact.</p>
     </header>
 
     <div class="pricing-grid reveal">
       <?php foreach ($pricing as $i => $p):
         $featured = !empty($p['featured']);
-        $ctaIsDemo = siteIsDemoCta($p['cta'] ?? '');
-        $ctaHref = $ctaIsDemo ? siteDemoAppUrl() : '#contact';
+        $ctaLabel = (string)($p['cta'] ?? '');
+        $ctaIsTry = (bool) preg_match('/essayer|try|application/i', $ctaLabel);
+        $ctaIsDemo = (bool) preg_match('/demo/i', $ctaLabel) && !$ctaIsTry;
+        if ($ctaIsTry) {
+            $ctaHref = siteTryAppUrl();
+            $ctaExternal = true;
+        } elseif ($ctaIsDemo) {
+            $ctaHref = siteRequestDemoUrl();
+            $ctaExternal = false;
+        } else {
+            $ctaHref = siteContactAnchorUrl();
+            $ctaExternal = false;
+        }
       ?>
       <article class="price-card<?= $featured ? ' is-featured' : '' ?>">
         <?php if (!empty($p['badge'])): ?>
@@ -38,7 +49,7 @@ $packs = $site['packs_table'] ?? [];
         <?php endif; ?>
         <a href="<?= siteEscape($ctaHref) ?>"
            class="btn <?= $featured ? 'btn-primary' : 'btn-secondary' ?> btn-block"
-           <?= $ctaIsDemo ? ' target="_blank" rel="noopener" data-cta="demo_pricing"' : ' data-cta="contact_pricing"' ?>>
+           <?= $ctaExternal ? ' target="_blank" rel="noopener" data-cta="try_app_pricing"' : ($ctaIsDemo ? ' data-cta="demo_pricing"' : ' data-cta="contact_pricing"') ?>>
           <?= siteEscape($p['cta'] ?? 'Demander un devis') ?>
         </a>
       </article>

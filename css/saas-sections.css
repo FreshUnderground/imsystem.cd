@@ -1819,3 +1819,70 @@ body.module-modal-open { overflow: hidden; }
   .platforms-orbit { animation: none; }
 }
 
+/* Teaser accueil → pages dédiées */
+.saas-home-teaser { padding: 72px 0; background: var(--bg-alt, #eef2f8); }
+.home-teaser-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+.home-teaser-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+  border-radius: var(--radius, 18px);
+  border: 1px solid var(--border, #e8edf3);
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+  color: inherit;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.home-teaser-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow);
+  color: inherit;
+}
+.home-teaser-icon { font-size: 1.6rem; }
+.home-teaser-card h3 { margin: 0; font-size: 1.05rem; }
+.home-teaser-card p { margin: 0; color: var(--muted); font-size: .92rem; }
+.home-teaser-link { margin-top: auto; font-weight: 600; color: var(--blue-dark); font-size: .88rem; }
+
+.nav-cta-secondary { margin-left: 4px; white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .home-teaser-grid { grid-template-columns: 1fr; }
+  .nav-cta-secondary { display: none; }
+}
+
+/* ===== Inner page hero ===== */
+body.is-inner .page-hero {
+  padding: 120px 0 48px;
+  background: linear-gradient(180deg, rgba(10, 22, 40, 0.04) 0%, transparent 100%);
+  border-bottom: 1px solid rgba(10, 22, 40, 0.06);
+}
+.page-hero-eyebrow {
+  margin: 0 0 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--blue-dark);
+}
+.page-hero h1 {
+  margin: 0;
+  max-width: 720px;
+  font-family: "Sora", "Plus Jakarta Sans", system-ui, sans-serif;
+  font-size: clamp(1.85rem, 3.5vw, 2.65rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  color: var(--navy);
+}
+.page-hero-lead {
+  margin: 16px 0 0;
+  max-width: 640px;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: var(--muted);
+}

@@ -32,16 +32,16 @@
         <h4>Contact</h4>
         <a href="tel:<?= siteEscape(preg_replace('/\s+/', '', $app['contact_phone'])) ?>"><?= siteEscape($app['contact_phone']) ?></a>
         <a href="mailto:<?= siteEscape($app['contact_email']) ?>"><?= siteEscape($app['contact_email']) ?></a>
-        <a href="<?= siteEscape(siteDemoAppUrl()) ?>" target="_blank" rel="noopener">Demander une démo</a>
-        <a href="<?= siteEscape(siteDemoAppUrl()) ?>" target="_blank" rel="noopener">Essayer l'app</a>
+        <a href="<?= siteEscape(siteRequestDemoUrl()) ?>">Demander une démo</a>
+        <a href="<?= siteEscape(siteTryAppUrl()) ?>" target="_blank" rel="noopener">Essayer l'application</a>
       </div>
     </div>
     <div class="footer-bottom">
       <span>&copy; <?= date('Y') ?> <?= siteEscape($app['company']) ?> &mdash; IM-SYSTEM</span>
       <span class="footer-legal">
-        <a href="/mentions-legales">Mentions légales</a>
-        <a href="/politique-confidentialite">Confidentialité</a>
-        <a href="<?= siteEscape(siteDemoAppUrl()) ?>" target="_blank" rel="noopener">Démo</a>
+        <a href="<?= siteEscape(sitePageHref('mentions-legales')) ?>">Mentions légales</a>
+        <a href="<?= siteEscape(sitePageHref('politique-confidentialite')) ?>">Confidentialité</a>
+        <a href="<?= siteEscape(siteRequestDemoUrl()) ?>">Réserver une démo</a>
       </span>
     </div>
   </div>
@@ -77,7 +77,7 @@
   </div>
 </div>
 
-<script src="js/main.js?v=35"></script>
+<script src="js/main.js?v=36"></script>
 <script src="js/chat.js?v=3"></script>
 <script src="js/gallery.js?v=2"></script>
 <script src="js/resources.js?v=1"></script>

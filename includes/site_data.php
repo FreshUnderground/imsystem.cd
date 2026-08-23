@@ -7,7 +7,7 @@ return array (
   array (
     0 => 
     array (
-      'value' => '18+',
+      'value' => '21+',
       'label' => 'Modules métier',
     ),
     1 => 
@@ -153,19 +153,19 @@ return array (
     array (
       'num' => '01',
       'title' => 'Audit & déploiement',
-      'desc' => 'Notre equipe analyse vos processus, installe IM-SYSTEM et configure vos modules selon votre metier.',
+      'desc' => 'Notre équipe analyse vos processus, installe IM-SYSTEM et configure vos modules selon votre métier.',
     ),
     1 => 
     array (
       'num' => '02',
       'title' => 'Formation & mise en route',
-      'desc' => 'Formation sur site ou a distance pour vos équipes. Données migrees, caisses opérationnelles dès le jour J.',
+      'desc' => 'Formation sur site ou à distance pour vos équipes. Données migrées, caisses opérationnelles dès le jour J.',
     ),
     2 => 
     array (
       'num' => '03',
       'title' => 'Pilotage & évolution',
-      'desc' => 'Tableaux de bord en temps réel, support local INVESTEE-GROUP et mises a jour continues de la plateforme.',
+      'desc' => 'Tableaux de bord en temps réel, support local INVESTEE-GROUP et mises à jour continues de la plateforme.',
     ),
   ),
   'feature_groups' => 
@@ -294,42 +294,49 @@ return array (
       'icon' => '💵',
       'name' => 'Caisse',
       'cat' => 'Finance',
+      'code' => 'caisse',
     ),
     1 => 
     array (
       'icon' => '📒',
       'name' => 'Comptabilité',
       'cat' => 'Finance',
+      'code' => 'comptabilite',
     ),
     2 => 
     array (
       'icon' => '🧾',
       'name' => 'Facturation',
       'cat' => 'Finance',
+      'code' => 'facturation',
     ),
     3 => 
     array (
       'icon' => '🤝',
       'name' => 'Clientèle & crédits',
       'cat' => 'Finance',
+      'code' => 'clientele',
     ),
     4 => 
     array (
       'icon' => '🔄',
       'name' => 'Tontine',
       'cat' => 'Finance',
+      'code' => 'tontine',
     ),
     5 => 
     array (
       'icon' => '📦',
       'name' => 'Stocks',
       'cat' => 'Opérations',
+      'code' => 'stocks',
     ),
     6 => 
     array (
       'icon' => '📝',
       'name' => 'Expressions des besoins',
       'cat' => 'Opérations',
+      'code' => 'besoins',
     ),
     7 => 
     array (
@@ -409,6 +416,27 @@ return array (
       'cat' => 'Métier',
       'code' => 'super_agent',
     ),
+    18 => 
+    array (
+      'icon' => '🏭',
+      'name' => 'Production industrielle',
+      'cat' => 'Opérations',
+      'code' => 'production',
+    ),
+    19 => 
+    array (
+      'icon' => '📊',
+      'name' => 'Analyse & contrôle',
+      'cat' => 'Pilotage',
+      'code' => 'analyse_controle',
+    ),
+    20 => 
+    array (
+      'icon' => '🌍',
+      'name' => 'Projets & financements',
+      'cat' => 'Métier',
+      'code' => 'projets',
+    ),
   ),
   'sectors' => 
   array (
@@ -472,6 +500,21 @@ return array (
       'price' => '500 $',
       'monthly' => '2 $/mois',
     ),
+    4 => 
+    array (
+      'title' => 'ONG & Projets',
+      'class' => 'ong',
+      'icon' => '🌍',
+      'items' => 
+      array (
+        0 => 'Projets et financements',
+        1 => 'Budget prévu / réalisé',
+        2 => 'Expressions de besoins',
+        3 => 'Comptabilité OHADA & rapports bailleurs',
+      ),
+      'price' => '450 $',
+      'monthly' => '2 $/mois',
+    ),
   ),
   'pricing' => 
   array (
@@ -481,15 +524,15 @@ return array (
       'badge' => '',
       'license' => '300 – 800 $',
       'monthly' => '2 $',
-      'desc' => 'PME et structures en croissance — licence en USD',
+      'desc' => 'PME et structures en croissance — licence unique en USD + suivi annuel',
       'features' => 
       array (
-        0 => '2 a 6 modules au choix',
-        1 => '1 a 2 sites / guichets',
+        0 => '2 à 6 modules au choix',
+        1 => '1 à 2 sites / guichets',
         2 => 'Comptabilité OHADA',
-        3 => 'Suivi & maintenance : 2 $/mois',
-        4 => 'Paiement annuel (20 $/an)',
-        5 => 'Formation initiale incluse',
+        3 => 'Suivi & maintenance : 2 $/mois (20 $/an)',
+        4 => 'Formation initiale incluse',
+        5 => 'Support standard INVESTEE-GROUP',
       ),
       'cta' => 'Demander un devis',
       'featured' => false,
@@ -500,17 +543,17 @@ return array (
       'badge' => 'Le plus populaire',
       'license' => '500 – 2 000 $',
       'monthly' => '2 $',
-      'desc' => 'Groupes, réseaux et institutions — licence en USD',
+      'desc' => 'Groupes, réseaux et institutions — voir packs métiers ci-dessous',
       'features' => 
       array (
-        0 => '8+ modules illimites',
+        0 => '8+ modules selon le pack',
         1 => 'Multi-sites & consolidation',
         2 => 'Support prioritaire',
-        3 => 'Suivi & maintenance : 2 $/mois',
-        4 => 'Paiement annuel (20 $/an)',
-        5 => 'Deploiement accompagne',
+        3 => 'Suivi & maintenance : 2 $/mois (20 $/an)',
+        4 => 'Déploiement accompagné',
+        5 => 'Mises à jour prioritaires',
       ),
-      'cta' => 'Obtenir une demo',
+      'cta' => 'Obtenir une démo',
       'featured' => true,
     ),
     2 => 
@@ -519,15 +562,15 @@ return array (
       'badge' => 'Entreprise',
       'license' => 'Devis',
       'monthly' => '2 $',
-      'desc' => 'Grands comptes & projets bailleurs — licence en USD',
+      'desc' => 'Grands comptes & projets bailleurs — licence unique en USD',
       'features' => 
       array (
-        0 => 'Architecture dediee',
-        1 => 'Integrations API',
-        2 => 'SLA personnalise',
-        3 => 'Suivi & maintenance : 2 $/mois',
-        4 => 'Paiement annuel (20 $/an)',
-        5 => 'Accompagnement DAO / marches publics',
+        0 => 'Architecture dédiée',
+        1 => 'Intégrations API',
+        2 => 'SLA personnalisé',
+        3 => 'Suivi & maintenance : 2 $/mois (20 $/an)',
+        4 => 'Formation sur site',
+        5 => 'Accompagnement DAO / marchés publics',
       ),
       'cta' => 'Nous contacter',
       'featured' => false,
@@ -599,32 +642,83 @@ return array (
       'monthly' => '2 $',
       'modules' => 'Calendrier salles + Réservations + Acomptes + Caisse + Facturation',
     ),
+    8 => 
+    array (
+      'pack' => 'Ecole Basique',
+      'type' => 'Basique',
+      'license' => '350 $',
+      'monthly' => '2 $',
+      'modules' => 'Élèves & inscriptions + Notes / bulletins + Frais scolaires + Caisse',
+    ),
+    9 => 
+    array (
+      'pack' => 'Ecole Standard',
+      'type' => 'Basique',
+      'license' => '700 $',
+      'monthly' => '2 $',
+      'modules' => 'Pack École + Présences + Rapports direction',
+    ),
+    10 => 
+    array (
+      'pack' => 'Ecole Pro',
+      'type' => 'Pro',
+      'license' => '1 200 $',
+      'monthly' => '2 $',
+      'modules' => 'École Standard + Multi-campus + Comptabilité OHADA',
+    ),
+    11 => 
+    array (
+      'pack' => 'Hotel Pro',
+      'type' => 'Pro',
+      'license' => '1 500 $',
+      'monthly' => '2 $',
+      'modules' => 'Réservations & chambres + Folio + Caisse / POS + Stocks + Facturation',
+    ),
+    12 => 
+    array (
+      'pack' => 'Pro Groupe',
+      'type' => 'Pro',
+      'license' => '2 000 $',
+      'monthly' => '2 $',
+      'modules' => 'Multi-sites + 8+ modules + consolidation + support prioritaire',
+    ),
+    13 => 
+    array (
+      'pack' => 'Dépôt Relais',
+      'type' => 'Pro',
+      'license' => '900 $',
+      'monthly' => '2 $',
+      'modules' => 'Commandes usine + Réceptions + Consignes + Précommandes + Ristournes + Caisse',
+    ),
   ),
   'testimonials' => 
   array (
     0 => 
     array (
-      'quote' => 'IM-SYSTEM a transforme la gestion de notre établissement scolaire. Frais, bulletins et caisse sont enfin centralises.',
-      'author' => 'Directeur d\'ecole',
-      'org' => 'Etablissement secondaire ? Nord-Kivu',
+      'quote' => 'IM-SYSTEM a transformé la gestion de notre établissement scolaire. Frais, bulletins et caisse sont enfin centralisés.',
+      'author' => 'Direction d\'établissement',
+      'org' => 'Réseau scolaire — Nord-Kivu',
       'initials' => 'DE',
       'photo' => 'assets/images/logo.jpg',
+      'since' => '2024',
     ),
     1 => 
     array (
-      'quote' => 'Le mode hors ligne nous a sauve lors des coupures réseau. La caisse et les stocks restent synchronises dès le retour d\'Internet.',
-      'author' => 'Gerant commercial',
-      'org' => 'Reseau de distribution ? Butembo',
+      'quote' => 'Le mode hors ligne nous a sauvé lors des coupures réseau. La caisse et les stocks restent synchronisés dès le retour d\'Internet.',
+      'author' => 'Gérant commercial',
+      'org' => 'Réseau de distribution — Butembo',
       'initials' => 'GC',
       'photo' => 'assets/images/logo.jpg',
+      'since' => '2025',
     ),
     2 => 
     array (
-      'quote' => 'Comptabilité OHADA integree, journalisation automatique depuis la caisse : notre cabinet gagne un temps precieux chaque mois.',
+      'quote' => 'Comptabilité OHADA intégrée, journalisation automatique depuis la caisse : notre cabinet gagne un temps précieux chaque mois.',
       'author' => 'Expert-comptable partenaire',
-      'org' => 'Cabinet comptable ? RDC',
+      'org' => 'Cabinet comptable — RDC',
       'initials' => 'EC',
       'photo' => 'assets/images/logo.jpg',
+      'since' => '2023',
     ),
   ),
   'faq' => 
@@ -637,32 +731,32 @@ return array (
     1 => 
     array (
       'q' => 'Quelles plateformes sont supportées ?',
-      'a' => 'IM-SYSTEM est multi-plateforme : Windows (PC), macOS, Linux, Android et iPhone / iPad. Vous accédez aux opérations et aux données depuis un ordinateur, une tablette ou un smartphone, avec synchronisation entre tous ces appareils.',
+      'a' => 'IM-SYSTEM est multi-plateforme : Windows (PC), macOS, Linux, Android et iPhone / iPad. Vous accédez aux opérations et aux données depuis un ordinateur, une tablette ou un smartphone, avec synchronisation entre tous ces appareils. Application web : app.imsystem.cd',
     ),
     2 => 
     array (
-      'q' => 'La comptabilite est-elle conforme OHADA ?',
-      'a' => 'Oui. Le module comptabilite respecte le referentiel SYSCOHADA : plan comptable, journal, grand livre, bilan et compte de resultat, avec journalisation depuis la caisse.',
+      'q' => 'La comptabilité est-elle conforme OHADA ?',
+      'a' => 'Oui. Le module comptabilité respecte le référentiel SYSCOHADA : plan comptable, journal, grand livre, bilan et compte de résultat, avec journalisation depuis la caisse.',
     ),
     3 => 
     array (
       'q' => 'Puis-je n\'activer que certains modules ?',
-      'a' => 'Absolument. IM-SYSTEM est modulaire : vous achetez et activez uniquement les modules dont vous avez besoin, avec possibilite d\'en ajouter plus tard.',
+      'a' => 'Absolument. IM-SYSTEM est modulaire : vous achetez et activez uniquement les modules dont vous avez besoin, avec possibilité d\'en ajouter plus tard.',
     ),
     4 => 
     array (
       'q' => 'Proposez-vous formation et support ?',
-      'a' => 'INVESTEE-GROUP assure le déploiement, la formation initiale et le support depuis Butembo, Beni, Goma, Kinshasa, Lubumbashi, Bunia et Isiro. Les packs Pro beneficient d\'un support prioritaire.',
+      'a' => 'INVESTEE-GROUP assure le déploiement, la formation initiale et le support depuis Butembo, Beni, Goma, Kinshasa, Lubumbashi, Bunia et Isiro. Les packs Pro bénéficient d\'un support prioritaire.',
     ),
     5 => 
     array (
       'q' => 'Comment sont facturés les packs et le suivi ?',
-      'a' => 'La licence (pack) se paie en dollars US. Les frais de suivi & maintenance sont de 2 $/mois, facturés annuellement (20 $/an) pour éviter les relances de recouvrement mensuel.',
+      'a' => 'La licence (pack) se paie une fois en dollars US. Le suivi & maintenance est de 2 $/mois, facturé annuellement (20 $/an). Ce n\'est pas un abonnement mensuel classique : vous payez la licence, puis le suivi annuel.',
     ),
     6 => 
     array (
       'q' => 'Comment obtenir un devis ?',
-      'a' => 'Remplissez le formulaire de contact ou ecrivez a investeegroupsarl@gmail.com ou au +243 975 955 375 en precisant votre secteur, le nombre de sites et les modules souhaites.',
+      'a' => 'Remplissez le formulaire de contact ou écrivez à investeegroupsarl@gmail.com / +243 975 955 375 en précisant votre secteur, le nombre de sites et les modules souhaités.',
     ),
   ),
   'compare' => 

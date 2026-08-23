@@ -24,7 +24,7 @@ $contactLead = $demoPageMode
           </div>
           <div class="contact-card">
             <div class="contact-card-icon">&#127760;</div>
-            <div><strong>Plateforme</strong><a href="<?= siteEscape($app['platform_url']) ?>" target="_blank" rel="noopener">imsystem.investee-group.com</a></div>
+            <div><strong>Application</strong><a href="<?= siteEscape($app['platform_url']) ?>" target="_blank" rel="noopener"><?= siteEscape(preg_replace('#^https?://#', '', (string)($app['platform_url'] ?? 'app.imsystem.cd'))) ?></a></div>
           </div>
           <div class="contact-card contact-card-offices">
             <div class="contact-card-icon">&#128205;</div>
@@ -75,7 +75,7 @@ $contactLead = $demoPageMode
             <textarea id="message" name="message" required maxlength="5000" placeholder="Secteur, ville, nombre de sites, modules souhaités (caisse, école, hôtel...)"></textarea>
           </div>
         </div>
-        <p class="form-privacy">En envoyant ce formulaire, vous acceptez notre <a href="/politique-confidentialite">politique de confidentialité</a>.</p>
+        <p class="form-privacy">En envoyant ce formulaire, vous acceptez notre <a href="<?= siteEscape(sitePageHref('politique-confidentialite')) ?>">politique de confidentialité</a>.</p>
         <button type="submit" class="btn btn-primary btn-block" style="margin-top:8px">Envoyer ma demande</button>
       </form>
     </div>

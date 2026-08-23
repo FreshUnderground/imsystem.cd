@@ -1649,6 +1649,21 @@ footer {
 .ressources-empty { color: var(--muted); padding: 20px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
 
 .docs-list { display: flex; flex-direction: column; gap: 12px; }
+.docs-filters {
+  display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px;
+}
+.docs-filter {
+  appearance: none; border: 1px solid var(--border); background: var(--white);
+  color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 650;
+  padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+.docs-filter:hover { border-color: var(--blue); color: var(--blue); }
+.docs-filter.is-active {
+  background: var(--primary-light); border-color: var(--blue); color: var(--blue);
+}
+.docs-filter-empty { color: var(--muted); margin: 8px 0 0; }
+.doc-card[hidden] { display: none !important; }
 .doc-card {
   background: var(--white); border: 1px solid var(--border); border-radius: var(--radius);
   overflow: hidden; box-shadow: var(--shadow-sm);

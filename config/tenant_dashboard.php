@@ -272,7 +272,7 @@ function tenantDashboardBuildForClient(
         } else {
             $pdoError = 'PDO distant non tenté (évite timeout depuis Laragon). '
                 . 'Données via API ERP uniquement — déployer real_db_apis sur api.imsystem.cd '
-                . 'ou laisser le fallback investee-group. TENANT_ALLOW_DIRECT_PDO=1 pour forcer.';
+                . 'ou laisser l’API api.imsystem.cd. TENANT_ALLOW_DIRECT_PDO=1 pour forcer.';
         }
     } else {
         $pdoError = 'PDO non tenté (données API OK — comme ebesoins_manager).';

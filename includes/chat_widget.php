@@ -10,7 +10,7 @@
           </span>
           <div>
             <strong>Assistant IM-SYSTEM</strong>
-            <span class="im-chat-status"><span class="im-chat-dot"></span> En ligne &middot; reponse instantanee</span>
+            <span class="im-chat-status"><span class="im-chat-dot"></span> En ligne &middot; réponse instantanée</span>
           </div>
         </div>
         <button type="button" class="im-chat-close" id="imChatClose" aria-label="Fermer">
@@ -72,9 +72,9 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M22 6l-10 7L2 6"/></svg>
           Contact
         </a>
-        <a href="<?= siteEscape($app['demo_app_url'] ?? '#') ?>" target="_blank" rel="noopener" class="im-chat-foot-btn im-chat-foot-btn--demo" data-cta="demo_chat">
+        <a href="<?= siteEscape(siteTryAppUrl()) ?>" target="_blank" rel="noopener" class="im-chat-foot-btn im-chat-foot-btn--demo" data-cta="try_app_chat">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          Demo
+          Essayer l'app
         </a>
       </div>
     </div>

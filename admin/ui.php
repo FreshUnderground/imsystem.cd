@@ -11,9 +11,13 @@ function admCmsNavClass(string $t, string $tab, array $cmsTabs): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <?php if (str_starts_with((string)($tab ?? ''), 'finance_')): ?>
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <?php endif; ?>
   <title><?= siteEscape($pageHeading) ?> — Admin IM-SYSTEM</title>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=13" />
+  <link rel="stylesheet" href="css/admin.css?v=17" />
   <?= siteCsrfMeta() ?>
 </head>
 <body class="<?= adminLoggedIn() ? 'admin-app' : 'admin-login-page' ?>">
@@ -120,9 +124,9 @@ function admCmsNavClass(string $t, string $tab, array $cmsTabs): string {
       <?php endif; ?>
       <div class="admin-nav-group">
         <div class="admin-nav-label">Contenu site</div>
-        <a href="?tab=trusted" class="<?= admNavClass('trusted', $tab) ?>"><span class="ico">&#9733;</span> Clients references</a>
-        <a href="?tab=trusted_form" class="<?= admNavClass('trusted_form', $tab) ?>"><span class="ico">+</span> <?= $editTrusted ? 'Modifier client' : 'Nouveau client' ?></a>
-        <a href="?tab=clients" class="<?= admNavClass('clients', $tab) ?>"><span class="ico">&#9783;</span> Cas d'usage</a>
+        <a href="?tab=trusted" class="<?= admNavClass('trusted', $tab) ?>"><span class="ico">&#9733;</span> Logos vitrine</a>
+        <a href="?tab=trusted_form" class="<?= admNavClass('trusted_form', $tab) ?>"><span class="ico">+</span> <?= $editTrusted ? 'Modifier logo' : 'Nouveau logo' ?></a>
+        <a href="?tab=clients" class="<?= admNavClass('clients', $tab) ?>"><span class="ico">&#9783;</span> Secteurs vitrine</a>
         <a href="?tab=form" class="<?= admNavClass('form', $tab) ?>"><span class="ico">+</span> <?= $editClient ? 'Modifier secteur' : 'Nouveau secteur' ?></a>
       </div>
       <div class="admin-nav-group">
@@ -148,13 +152,13 @@ function admCmsNavClass(string $t, string $tab, array $cmsTabs): string {
         <a href="?tab=captures" class="<?= admNavClass('captures', $tab) ?>"><span class="ico">&#9635;</span> Captures</a>
         <a href="?tab=interface" class="<?= admNavClass('interface', $tab) ?>"><span class="ico">&#9638;</span> Interface (widgets)</a>
         <a href="?tab=images" class="<?= admNavClass('images', $tab) ?>"><span class="ico">&#9728;</span> Images site</a>
-        <a href="?tab=stats" class="<?= admNavClass('stats', $tab) ?>"><span class="ico">#</span> Chiffres cles</a>
+        <a href="?tab=stats" class="<?= admNavClass('stats', $tab) ?>"><span class="ico">#</span> Chiffres clés</a>
       </div>
       <div class="admin-nav-group">
         <div class="admin-nav-label">Contenu &amp; ressources</div>
         <a href="?tab=faq" class="<?= admNavClass('faq', $tab) ?>"><span class="ico">?</span> FAQ</a>
         <a href="?tab=resources" class="<?= admNavClass('resources', $tab) ?>"><span class="ico">&#128218;</span> Docs &amp; tutos</a>
-        <a href="?tab=testimonials" class="<?= admNavClass('testimonials', $tab) ?>"><span class="ico">&#10077;</span> Temoignages</a>
+        <a href="?tab=testimonials" class="<?= admNavClass('testimonials', $tab) ?>"><span class="ico">&#10077;</span> Témoignages</a>
         <a href="?tab=team" class="<?= admNavClass('team', $tab) ?>"><span class="ico">&#9786;</span> Equipe</a>
         <a href="?tab=partners_logos" class="<?= admNavClass('partners_logos', $tab) ?>"><span class="ico">&#8734;</span> Partenaires</a>
         <a href="?tab=blocks" class="<?= admNavClass('blocks', $tab) ?>"><span class="ico">{ }</span> Blocs avances</a>

@@ -427,6 +427,32 @@ function financeModeLabels(): array
     ];
 }
 
+/** Paramètres de redirection post-opération (anti-cache navigateur + période à jour). */
+function financeRedirectQs(array $qs, ?string $dateOps = null): array
+{
+    $qs['_'] = (string)time();
+    if ($dateOps === null || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOps)) {
+        return $qs;
+    }
+    $from = (string)($qs['from'] ?? '');
+    $to = (string)($qs['to'] ?? '');
+    if ($from === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+        $from = $dateOps;
+    }
+    if ($to === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+        $to = $dateOps;
+    }
+    if ($dateOps < $from) {
+        $from = $dateOps;
+    }
+    if ($dateOps > $to) {
+        $to = $dateOps;
+    }
+    $qs['from'] = $from;
+    $qs['to'] = $to;
+    return $qs;
+}
+
 /** Types de dossiers / installations / équipements. */
 function financeDossierTypeLabels(): array
 {
@@ -576,14 +602,47 @@ function financeListDossiers(PDO $db, ?string $statut = null, int $limit = 100, 
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if ($rows === []) {
+        return [];
+    }
+
+    // Soldes dossier = cumul toutes dates (la période filtre seulement la liste, pas le solde)
+    $ids = array_map(static fn($r) => (int)$r['id'], $rows);
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $sumSql = "SELECT dossier_id, devise, sens, COALESCE(SUM(montant),0) AS s
+        FROM t_fin_caisse
+        WHERE statut='valide' AND dossier_id IN ($placeholders)
+        GROUP BY dossier_id, devise, sens";
+    $sumParams = $ids;
+    $sumStmt = $db->prepare($sumSql);
+    $sumStmt->execute($sumParams);
+    $map = [];
+    foreach ($sumStmt->fetchAll(PDO::FETCH_ASSOC) as $s) {
+        $did = (int)$s['dossier_id'];
+        if (!isset($map[$did])) {
+            $map[$did] = [
+                'USD' => ['entrees' => 0.0, 'sorties' => 0.0],
+                'CDF' => ['entrees' => 0.0, 'sorties' => 0.0],
+            ];
+        }
+        $dev = ($s['devise'] ?? 'USD') === 'CDF' ? 'CDF' : 'USD';
+        if (($s['sens'] ?? '') === 'ENTREE') {
+            $map[$did][$dev]['entrees'] = (float)$s['s'];
+        } else {
+            $map[$did][$dev]['sorties'] = (float)$s['s'];
+        }
+    }
+
     foreach ($rows as &$r) {
-        $tot = financeDossierTotals($db, (int)$r['id'], $from, $to);
-        $r['encaissed_usd'] = $tot['USD']['entrees'];
-        $r['achats_usd'] = $tot['USD']['sorties'];
-        $r['solde_usd'] = $tot['USD']['solde'];
-        $r['encaissed_cdf'] = $tot['CDF']['entrees'];
-        $r['achats_cdf'] = $tot['CDF']['sorties'];
-        $r['solde_cdf'] = $tot['CDF']['solde'];
+        $did = (int)$r['id'];
+        $usd = $map[$did]['USD'] ?? ['entrees' => 0.0, 'sorties' => 0.0];
+        $cdf = $map[$did]['CDF'] ?? ['entrees' => 0.0, 'sorties' => 0.0];
+        $r['encaissed_usd'] = $usd['entrees'];
+        $r['achats_usd'] = $usd['sorties'];
+        $r['solde_usd'] = $usd['entrees'] - $usd['sorties'];
+        $r['encaissed_cdf'] = $cdf['entrees'];
+        $r['achats_cdf'] = $cdf['sorties'];
+        $r['solde_cdf'] = $cdf['entrees'] - $cdf['sorties'];
         $r['period_from'] = $from;
         $r['period_to'] = $to;
     }
@@ -979,6 +1038,98 @@ function financeDossierAchat(PDO $db, int $dossierId, array $data, ?int $userId 
     ]);
 }
 
+function financeUpdateCaisseMovement(PDO $db, int $id, array $data, ?int $userId = null, bool $ownDayOnly = false): array
+{
+    financeEnsureTables($db);
+    $row = financeGetCaisse($db, $id);
+    if (!$row) {
+        throw new RuntimeException('Mouvement introuvable.');
+    }
+    if (($row['statut'] ?? '') !== 'valide') {
+        throw new RuntimeException('Ce mouvement ne peut plus être modifié.');
+    }
+    $oldDate = (string)($row['date_ops'] ?? '');
+    if ($oldDate !== '' && financeIsDayClosed($db, $oldDate)) {
+        throw new RuntimeException('Cette journée est clôturée. Impossible de modifier un mouvement.');
+    }
+    if ($ownDayOnly) {
+        if ((int)($row['created_by'] ?? 0) !== (int)$userId) {
+            throw new RuntimeException('Vous ne pouvez modifier que vos propres lignes.');
+        }
+        if ($oldDate !== date('Y-m-d')) {
+            throw new RuntimeException('Modification limitée aux mouvements du jour.');
+        }
+    }
+
+    $sens = strtoupper((string)($data['sens'] ?? $row['sens'] ?? ''));
+    if (!in_array($sens, ['ENTREE', 'SORTIE'], true)) {
+        throw new RuntimeException('Sens invalide (ENTREE ou SORTIE).');
+    }
+    $montant = (float)($data['montant'] ?? 0);
+    if ($montant <= 0) {
+        throw new RuntimeException('Montant doit être > 0.');
+    }
+    $devise = (string)($data['devise'] ?? 'USD');
+    if (!in_array($devise, ['USD', 'CDF'], true)) {
+        $devise = 'USD';
+    }
+    $activityId = (int)($data['activity_id'] ?? 0);
+    $act = financeGetActivity($db, $activityId);
+    if (!$act || empty($act['is_active'])) {
+        throw new RuntimeException('Activité obligatoire.');
+    }
+    $autre = trim((string)($data['activity_autre'] ?? ''));
+    if (!empty($act['is_autre']) && $autre === '') {
+        throw new RuntimeException('Précisez l\'activité (Autre).');
+    }
+    if (empty($act['is_autre'])) {
+        $autre = '';
+    }
+    $mode = (string)($data['mode_paiement'] ?? 'especes');
+    if (!isset(financeModeLabels()[$mode])) {
+        $mode = 'especes';
+    }
+    $dateOps = (string)($data['date_ops'] ?? $oldDate);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOps)) {
+        $dateOps = $oldDate !== '' ? $oldDate : date('Y-m-d');
+    }
+    if ($dateOps !== $oldDate && financeIsDayClosed($db, $dateOps)) {
+        throw new RuntimeException('La date choisie correspond à une journée clôturée.');
+    }
+    if ($ownDayOnly && $dateOps !== date('Y-m-d')) {
+        throw new RuntimeException('Modification limitée aux mouvements du jour.');
+    }
+    $libelle = trim((string)($data['libelle'] ?? ''));
+    if ($libelle === '') {
+        $libelle = (string)($act['name'] ?? '');
+    }
+    $tiers = trim((string)($data['tiers'] ?? ''));
+    $taux = isset($data['taux_change']) && $data['taux_change'] !== '' && $data['taux_change'] !== null
+        ? (float)$data['taux_change'] : null;
+    $dossierId = !empty($data['dossier_id']) ? (int)$data['dossier_id'] : null;
+    if ($dossierId) {
+        $dos = financeGetDossier($db, $dossierId);
+        if (!$dos) {
+            throw new RuntimeException('Dossier / installation introuvable.');
+        }
+        if (($dos['statut'] ?? '') !== 'ouvert') {
+            throw new RuntimeException('Ce dossier est fermé. Rouvrez-le pour y rattacher des mouvements.');
+        }
+    }
+    $notes = trim((string)($data['notes'] ?? ''));
+
+    $db->prepare('UPDATE t_fin_caisse SET sens=?, date_ops=?, montant=?, devise=?, taux_change=?, activity_id=?, activity_autre=?, mode_paiement=?, tiers=?, libelle=?, notes=?, dossier_id=? WHERE id=? AND statut=\'valide\'')
+        ->execute([
+            $sens, $dateOps, $montant, $devise, $taux, $activityId,
+            $autre !== '' ? $autre : null, $mode,
+            $tiers !== '' ? $tiers : null, $libelle,
+            $notes !== '' ? $notes : null,
+            $dossierId, $id,
+        ]);
+
+    return ['id' => $id, 'receipt_no' => (string)($row['receipt_no'] ?? '')];
+}
+
 function financeCancelCaisse(PDO $db, int $id, ?int $userId = null, bool $ownDayOnly = false): void
 {
     $stmt = $db->prepare('SELECT * FROM t_fin_caisse WHERE id=?');
@@ -1021,7 +1172,7 @@ function financeGetCaisse(PDO $db, int $id): ?array
 /**
  * @return list<array>
  */
-function financeListCaisse(PDO $db, string $from, string $to, ?string $sens = null, ?int $activityId = null, ?int $dossierId = null): array
+function financeListCaisse(PDO $db, string $from, string $to, ?string $sens = null, ?int $activityId = null, ?int $dossierId = null, ?string $devise = null, ?string $search = null): array
 {
     $sql = 'SELECT c.*, a.name AS activity_name, a.is_autre, a.kind AS activity_kind, a.code AS activity_code,
             u.name AS created_by_name, d.code AS dossier_code, d.titre AS dossier_titre
@@ -1043,7 +1194,16 @@ function financeListCaisse(PDO $db, string $from, string $to, ?string $sens = nu
         $sql .= ' AND c.dossier_id=?';
         $params[] = $dossierId;
     }
-    $sql .= ' ORDER BY c.date_ops DESC, c.id DESC';
+    if ($devise !== null && $devise !== '' && $devise !== 'all') {
+        $sql .= ' AND c.devise=?';
+        $params[] = $devise;
+    }
+    if ($search !== null && $search !== '') {
+        $sql .= ' AND (c.tiers LIKE ? OR c.libelle LIKE ? OR c.notes LIKE ? OR c.receipt_no LIKE ? OR u.name LIKE ?)';
+        $like = '%' . $search . '%';
+        $params = array_merge($params, [$like, $like, $like, $like, $like]);
+    }
+    $sql .= ' ORDER BY c.date_ops DESC, c.id DESC, c.created_at DESC';
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -1083,6 +1243,32 @@ function financeCaisseTotals(PDO $db, string $from, string $to, ?string $modePai
     }
     foreach ($out as $d => $v) {
         $out[$d]['solde'] = $v['entrees'] - $v['sorties'];
+    }
+    return $out;
+}
+
+/**
+ * Solde reporté : cumul de toutes les opérations AVANT $from (report de la veille).
+ * @return array{USD:float,CDF:float}
+ */
+function financeCaisseReport(PDO $db, string $from): array
+{
+    $out = ['USD' => 0.0, 'CDF' => 0.0];
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+        return $out;
+    }
+    $stmt = $db->prepare("SELECT devise, sens, COALESCE(SUM(montant),0) AS s
+        FROM t_fin_caisse WHERE statut='valide' AND date_ops < ?
+        GROUP BY devise, sens");
+    $stmt->execute([$from]);
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $d = ($r['devise'] ?? 'USD') === 'CDF' ? 'CDF' : 'USD';
+        $amt = (float)$r['s'];
+        if (($r['sens'] ?? '') === 'ENTREE') {
+            $out[$d] += $amt;
+        } else {
+            $out[$d] -= $amt;
+        }
     }
     return $out;
 }

@@ -42,7 +42,7 @@ require __DIR__ . '/includes/page_top.php';
         <li>Accès essai application possible</li>
         <li>Support local en RDC (<?= siteEscape(implode(', ', array_slice($app['offices'] ?? [], 0, 4))) ?>…)</li>
       </ul>
-      <p class="demo-alt">Déjà prêt ? <a href="<?= siteEscape(siteDemoAppUrl()) ?>" target="_blank" rel="noopener" data-cta="demo_page_try">Essayer l’application maintenant</a></p>
+      <p class="demo-alt">Déjà prêt ? <a href="<?= siteEscape(siteTryAppUrl()) ?>" target="_blank" rel="noopener" data-cta="demo_page_try">Essayer l'application maintenant</a></p>
     </div>
     <div class="demo-form-wrap" id="contact">
       <?php

@@ -14,6 +14,6 @@ return [
     'pass' => '31nzzasdnh',
     // Base catalogue licences (lookup licence_key → database_name)
     'licence_db' => 'inves2504808',
-    'api_base' => 'https://imsystem.investee-group.com/real_db_apis', // api.imsystem.cd HS (licence DB) — basculer quand déployé
+    'api_base' => 'https://api.imsystem.cd/real_db_apis',
 
 ];

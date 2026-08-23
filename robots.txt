@@ -7,4 +7,4 @@ Disallow: /install.php
 Disallow: /cli_install.php
 Disallow: /seed_samples.php
 
-Sitemap: https://imsystem.investee-group.com/sitemap.php
+Sitemap: https://imsystem.cd/sitemap.php

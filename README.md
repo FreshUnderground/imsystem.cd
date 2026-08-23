@@ -79,7 +79,7 @@ TENANT_DB_PASS=
 
 Bouton **Sync schéma** pour rejouer le schéma sur une licence existante (idempotent).
 
-Endpoints (compatibles avec l’ancien `investee-group.com`) :
+Endpoints publics (imsystem.cd / api.imsystem.cd) :
 
 | Méthode | URL | Usage |
 |---------|-----|--------|
